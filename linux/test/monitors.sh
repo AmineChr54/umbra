@@ -22,6 +22,10 @@ ctl="$repo/src/Umbra.Cli/bin/$config/net10.0/umbractl.dll"
 
 if [ "${UMBRA_MON_INSIDE:-}" = "" ]; then
   for tool in gnome-shell dbus-run-session gdbus gsettings xwininfo xdotool python3; do command -v $tool >/dev/null || { echo "monitors.sh: $tool is not installed" >&2; exit 2; }; done
+  # Mutter 46 has no native XWayland scaling: X11 windows stay at their logical size and the compositor scales them, so
+  # there is no device-size frame to go stale and nothing here to test (the checks would compare against 2x geometry).
+  major=$(gnome-shell --version | grep -o '[0-9]\+' | head -1)
+  if [ "${major:-0}" -lt 47 ]; then echo "SKIPPED  monitors.sh: GNOME Shell $major has no native XWayland scaling (needs 47+)"; exit 0; fi
   [ -x "$bin" ] || { echo "monitors.sh: $bin not found; run: dotnet build Umbra.Linux.slnf" >&2; exit 2; }
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/umbra-monitors-XXXXXX")
   chmod 700 "$tmp"
