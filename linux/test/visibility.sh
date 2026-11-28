@@ -58,14 +58,28 @@ run time '
   shown && fail "a widget outside its time window is on screen"
   ok "show when: hidden outside its time window"
 '
-run battery '
-  shown && fail "an on-battery-only widget is on screen on mains power (no UPower = mains)"
-  ok "show when: on-battery-only hidden on mains power"
-'
-run ac '
-  shown || fail "an AC-only widget is hidden on mains power"
-  ok "show when: AC-only shown on mains power"
-'
+# The host reads UPower on the system bus, which this session can't replace: a laptop running the test on battery
+# (UPower OnBattery true) flips both rules, so the expectations follow the machine (no UPower = mains).
+if gdbus call --system -d org.freedesktop.UPower -o /org/freedesktop/UPower -m org.freedesktop.DBus.Properties.Get \
+    org.freedesktop.UPower OnBattery 2>/dev/null | grep -q true; then
+  run battery '
+    shown || fail "an on-battery-only widget is hidden while this machine is on battery"
+    ok "show when: on-battery-only shown on battery (this machine runs on battery now)"
+  '
+  run ac '
+    shown && fail "an AC-only widget is on screen while this machine is on battery"
+    ok "show when: AC-only hidden on battery"
+  '
+else
+  run battery '
+    shown && fail "an on-battery-only widget is on screen on mains power (no UPower = mains)"
+    ok "show when: on-battery-only hidden on mains power"
+  '
+  run ac '
+    shown || fail "an AC-only widget is hidden on mains power"
+    ok "show when: AC-only shown on mains power"
+  '
+fi
 run monitor '
   shown && fail "a widget for a missing monitor is on screen"
   ok "show when: hidden while its monitor is not connected"
