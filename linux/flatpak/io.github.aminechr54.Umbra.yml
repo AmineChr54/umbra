@@ -1,0 +1,78 @@
+# Umbra as a Flatpak (#196). Built by linux/flatpak/build.sh, which publishes the .NET app first (self-contained, like
+# the tarball) into dist/flatpak/stage; this manifest then compiles the sandbox web extension against the runtime's own
+# WebKitGTK (it must match the WebKitWebProcess that loads it) and adds gtk4-layer-shell for KDE/Sway/Hyprland pinning.
+app-id: io.github.aminechr54.Umbra
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: umbra
+finish-args:
+  - --share=ipc
+  - --share=network              # widgets' declared hosts, catalog, Buddy/Hearth relay
+  - --device=dri
+  - --socket=wayland             # layer-shell pinning (KDE Plasma 6, Sway, Hyprland)
+  # Not fallback-x11: on GNOME Wayland a Flatpak can't use the Umbra Shell extension (it trusts a caller by its pid,
+  # which a sandboxed app can't prove), so widgets are pinned through XWayland there, and fallback-x11 would withhold X11
+  # exactly when Wayland is present.
+  - --socket=x11
+  - --talk-name=org.freedesktop.Notifications     # umbra.notify
+  - --talk-name=org.kde.StatusNotifierWatcher     # the tray icon (registered under its unique bus name: no --own-name)
+  - --talk-name=org.mpris.MediaPlayer2.*          # umbra.media
+  - --talk-name=org.gnome.Mutter.DisplayConfig    # pause while the display is off (GNOME)
+  - --talk-name=org.gnome.ScreenSaver             # pause while locked (GNOME)
+  - --talk-name=org.freedesktop.ScreenSaver       # pause while locked (KDE and others)
+  - --system-talk-name=org.freedesktop.login1     # sleep and resume
+  - --system-talk-name=org.freedesktop.UPower     # "show only on battery / on AC"
+  - --system-talk-name=net.hadess.PowerProfiles   # power-saver pause
+  - --system-talk-name=org.freedesktop.UPower.PowerProfiles
+  - --system-talk-name=org.freedesktop.timedate1  # time zone changes
+  - --filesystem=xdg-pictures/Umbra:create        # permissions.saveImages' default folder (others come from the portal picker)
+  # No org.freedesktop.Flatpak: permissions.commands fails closed under Flatpak until its program identity is reviewed (#194).
+modules:
+  - name: gtk4-layer-shell
+    buildsystem: meson
+    config-opts:
+      - --libdir=lib                 # /app/lib is on the loader path, /app/lib64 is not (the host dlopens libgtk4-layer-shell.so.0)
+      - -Dintrospection=false
+      - -Dvapi=false
+      - -Ddocs=false
+      - -Dexamples=false
+      - -Dtests=false
+    sources:
+      - type: git
+        url: https://github.com/wmww/gtk4-layer-shell.git
+        tag: v1.3.0
+        commit: 1c963c51514581c41b9bdae08cdf69171265cdda
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+
+  - name: umbra
+    buildsystem: simple
+    sources:
+      - type: dir
+        path: ../../dist/flatpak/stage
+      - type: file
+        path: ../../src/Umbra.Linux/native/umbra-webext.c
+      - type: file
+        path: ../io.github.aminechr54.Umbra.desktop
+      - type: file
+        path: ../io.github.aminechr54.Umbra.metainfo.xml
+      - type: file
+        path: ../io.github.aminechr54.Umbra.xml
+      - type: dir
+        path: ../icons
+        dest: icons
+    build-commands:
+      - mkdir -p /app/lib /app/bin
+      - cp -a umbra /app/lib/umbra
+      - cp -a umbractl /app/lib/umbractl
+      # The extension from the host build was linked against the host's WebKitGTK: build it again against the runtime's.
+      - rm -f /app/lib/umbra/webext/libumbra-webext.so
+      - gcc -shared -fPIC -O2 -Wall -Wextra -Werror -Wno-unused-parameter umbra-webext.c $(pkg-config --cflags --libs webkitgtk-web-process-extension-6.0) -o /app/lib/umbra/webext/libumbra-webext.so
+      - ln -s ../lib/umbra/umbra /app/bin/umbra
+      - ln -s ../lib/umbractl/umbractl /app/bin/umbractl
+      - install -Dm644 io.github.aminechr54.Umbra.desktop /app/share/applications/io.github.aminechr54.Umbra.desktop
+      - install -Dm644 io.github.aminechr54.Umbra.metainfo.xml /app/share/metainfo/io.github.aminechr54.Umbra.metainfo.xml
+      - install -Dm644 io.github.aminechr54.Umbra.xml /app/share/mime/packages/io.github.aminechr54.Umbra.xml
+      - mkdir -p /app/share/icons && cp -a icons/hicolor /app/share/icons/
