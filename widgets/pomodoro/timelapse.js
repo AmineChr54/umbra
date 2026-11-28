@@ -50,6 +50,11 @@
     return { interval, length: Math.min(MAX_STILLS, stills) / FPS, fps: FPS };
   }
 
+  /** True when the host has no camera support at all (the Linux host until #363), so the widget hides the Timelapse card. */
+  function unsupported(msg) {
+    return /not available on (linux|this)/i.test(String(msg || ""));
+  }
+
   /** Plain-words version of a host error. */
   function friendly(msg) {
     const m = String(msg || "");
@@ -79,6 +84,6 @@
     return { kind: "idle", text: "Timelapse not running", action: "Start" };
   }
 
-  const api = { MAX_STILLS, MAX_SECONDS, INTERVALS, FPS, SPARE_SECONDS, DEFAULTS, clean, stepInterval, estimate, videoLength, summary, request, friendly, status };
+  const api = { MAX_STILLS, MAX_SECONDS, INTERVALS, FPS, SPARE_SECONDS, DEFAULTS, clean, stepInterval, estimate, videoLength, summary, request, friendly, unsupported, status };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PomodoroTimelapse = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -267,3 +267,10 @@ test("ambient: the player reports unsupported without Web Audio and never throws
   p.unlock(); p.listen("rain", 0.5);
   assert.equal(p.playing(), false);
 });
+
+test("a host without a camera backend hides the timelapse; other camera errors don't", () => {
+  assert.equal(T.unsupported("Not available on Linux yet"), true); // the Linux host's answer to timelapse (#363)
+  assert.equal(T.unsupported("The user denied camera access"), false);
+  assert.equal(T.unsupported("No camera found"), false);
+  assert.equal(T.unsupported(undefined), false);
+});
