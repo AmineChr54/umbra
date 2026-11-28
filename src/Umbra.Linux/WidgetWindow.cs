@@ -88,7 +88,15 @@ sealed partial class WidgetWindow : IWidgetView
         _window.SetDecorated(false);
         _window.SetResizable(false);
         _window.AddCssClass("umbra-widget");
-        _window.SetChild(_view);
+        // Rounded corners, like Windows 11 gives every widget window (DWM, DesktopPin.RoundCorners): the page is clipped to
+        // an antialiased rounded rectangle by the host, so a page can't draw outside it. Widget pages rely on this.
+        var frame = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
+        frame.AddCssClass("umbra-frame");
+        frame.SetOverflow(Gtk.Overflow.Hidden);
+        _view.SetHexpand(true);
+        _view.SetVexpand(true);
+        frame.Append(_view);
+        _window.SetChild(frame);
         _app.Pin.Init(_window); // before realize, and before our close-request handler (a backend may refuse that request)
         _window.OnCloseRequest += (_, _) => { MarkClosed(); return false; };
         InitInput();

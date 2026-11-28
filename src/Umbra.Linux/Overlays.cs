@@ -126,7 +126,8 @@ abstract class OverlayWindow
 
     /// <summary>The style of every overlay; loaded once by <c>App</c>. Colours follow the default theme's surfaces and accent.</summary>
     public const string Css = """
-        window.umbra-pill, window.umbra-tabs { background: #1c1c22; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); }
+        window.umbra-pill, window.umbra-tabs { background: transparent; }
+        window.umbra-pill > box, window.umbra-tabs > box { background: #1c1c22; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); }
         window.umbra-pill box { padding: 4px 6px 4px 14px; }
         window.umbra-pill label { color: #f2f2f5; font-size: 13px; }
         window.umbra-pill label.title { font-weight: 700; }
@@ -139,6 +140,9 @@ abstract class OverlayWindow
         window.umbra-tabs box { padding: 3px; }
         window.umbra-tabs button { min-width: 30px; min-height: 30px; padding: 0; background: transparent; border-color: transparent; }
         window.umbra-tabs button.active { background: rgba(139,147,255,0.16); border-color: #8b93ff; }
+        window.umbra-tabs button image { opacity: 0.6; }
+        window.umbra-tabs button:hover image { opacity: 0.9; }
+        window.umbra-tabs button.active image { opacity: 1; }
         window.umbra-guide { background: #8b93ff; }
         """;
 }
@@ -269,13 +273,13 @@ sealed class GroupTabs : OverlayWindow
             button.SetFocusOnClick(false);
             button.SetTooltipText(label);
             var icon = App.Settings.Widgets.TryGetValue(member, out var ws) ? Groups.ChooseIcon(ws.TabIcon, ws.SuggestedTabIcon) : null;
-            if (Groups.IconPath(icon) is { } path)
+            if ((Groups.IconPath(icon) is { } path ? LoadIcon(path) : ManifestIcon(manifest)) is { } texture)
             {
-                var image = Gtk.Image.NewFromFile(path);
+                var image = Gtk.Image.NewFromPaintable(texture);
                 image.SetPixelSize(18);
                 button.SetChild(image);
             }
-            else button.SetLabel(label.Length > 0 ? label[..1].ToUpperInvariant() : "?");
+            else button.SetLabel(label.TrimStart().FirstOrDefault(char.IsLetterOrDigit) is var ch && ch != 0 ? char.ToUpperInvariant(ch).ToString() : "?");
             if (member == active) button.AddCssClass("active");
             var instance = member;
             button.OnClicked += (_, _) => App.ActivateTab(_groupId, instance);
@@ -283,6 +287,26 @@ sealed class GroupTabs : OverlayWindow
         }
         var size = TabStripGeometry.SizeFor(group.Members.Count, 1);
         Window.SetDefaultSize(size.Width, size.Height);
+    }
+
+    /// <summary>
+    /// The widget's own icon from its manifest (as on Windows' tab strip), when the user picked none and the widget
+    /// suggested none. A community file, so it is capped like on Windows: at most 64 KB and 128 x 128 px, else a letter.
+    /// </summary>
+    static Gdk.Texture? ManifestIcon(WidgetManifest? m)
+    {
+        if (m?.Icon is not { } file) return null;
+        var root = m.Source == WidgetSource.BuiltIn ? AppPaths.WidgetsDir : AppPaths.CommunityDir;
+        var path = Path.Combine(root, m.Folder, file);
+        var info = new FileInfo(path);
+        if (!info.Exists || info.Length > 64 * 1024) return null;
+        return LoadIcon(path) is { } t && t.GetWidth() <= 128 && t.GetHeight() <= 128 ? t : null;
+    }
+
+    static Gdk.Texture? LoadIcon(string path)
+    {
+        try { return Gdk.Texture.NewFromFilename(path); }
+        catch (Exception ex) { Log.Write($"Tab icon unusable ({Path.GetFileName(path)}): {ex.Message}"); return null; }
     }
 
     /// <summary>Puts the strip above <paramref name="target"/> (inside its top edge when the screen has no room above).</summary>
