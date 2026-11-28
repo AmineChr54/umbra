@@ -71,6 +71,14 @@ shell=$!
 for _ in $(seq 1 60); do [ "$(js '1+1')" = 2 ] && break; sleep 0.5; done
 check 'the headless GNOME Shell runs with Eval' '[ "$(js "1+1")" = 2 ]'
 echo "      $(gnome-shell --version)"
+# Mutter 49+ lets the extension make a widget a desktop window; on 46-48 it stays a normal window the extension keeps at
+# the bottom of the normal layer and filters from Alt+Tab and the overview (see NATIVE in extension.js). The checks below
+# expect whichever of the two this shell has.
+native=$(js 'String(typeof imports.gi.Meta.Window.prototype.set_type === "function" && typeof imports.gi.Meta.Window.prototype.hide_from_window_list === "function")')
+[ "$native" = true ] && echo "      Mutter 49+: widgets become desktop windows" || echo "      Mutter 46-48: widgets stay normal windows kept at the bottom"
+# A window the extension has taken as Umbra's (pinned). Defined as a JS expression on w.
+if [ "$native" = true ]; then ourjs='(w.get_window_type() === imports.gi.Meta.WindowType.DESKTOP)'
+else ourjs="(!!Main.extensionManager.lookup('$uuid')?.stateObj?._byWindow?.has(w))"; fi
 export WAYLAND_DISPLAY=umbra-gnome-test
 display=$(js 'imports.gi.GLib.getenv("DISPLAY") ?? ""')
 [ -n "$display" ] && export DISPLAY=$display
@@ -109,12 +117,15 @@ else
   $UMBRACTL configure edit-widget --x 300 --y 240 >/dev/null
   $UMBRACTL configure focus-widget --x 300 --y 600 >/dev/null; sleep 1.5
   q='const w = global.display.list_all_windows().find(w => /^umbra:[0-9a-f]{32}$/.test(w.get_title() ?? "") && w.get_frame_rect().y < 500)'
-  info=$(js "$q; w ? JSON.stringify({cls: w.get_wm_class(), wayland: w.get_client_type() === imports.gi.Meta.WindowClientType.WAYLAND, desktop: w.get_window_type() === imports.gi.Meta.WindowType.DESKTOP, sticky: w.is_on_all_workspaces(), skip: w.is_skip_taskbar(), x: w.get_frame_rect().x, y: w.get_frame_rect().y}) : 'none'")
+  info=$(js "$q; w ? JSON.stringify({cls: w.get_wm_class(), wayland: w.get_client_type() === imports.gi.Meta.WindowClientType.WAYLAND, desktop: w.get_window_type() === imports.gi.Meta.WindowType.DESKTOP, ours: $ourjs, sticky: w.is_on_all_workspaces(), skip: w.is_skip_taskbar(), x: w.get_frame_rect().x, y: w.get_frame_rect().y}) : 'none'")
   echo "      widget window: $info"
   check 'the widget is a native Wayland window with the app id' 'echo "$info" | grep -q "\"cls\":\"io.github.aminechr54.Umbra\",\"wayland\":true"'
-  check 'it is a desktop-layer window' 'echo "$info" | grep -q "\"desktop\":true"'
+  check 'the extension took it as an Umbra window' 'echo "$info" | grep -q "\"ours\":true"'
+  if [ "$native" = true ]; then
+    check 'it is a desktop-layer window' 'echo "$info" | grep -q "\"desktop\":true"'
+    check 'it is skipped by the window list (dock, taskbar)' 'echo "$info" | grep -q "\"skip\":true"'
+  fi
   check 'it is on every workspace' 'echo "$info" | grep -q "\"sticky\":true"'
-  check 'it is skipped by the window list (dock, taskbar)' 'echo "$info" | grep -q "\"skip\":true"'
   check 'it is at 300,240 as configured' 'echo "$info" | grep -q "\"x\":300,\"y\":240"'
   check 'it is not in Alt+Tab' '[ "$(js "$q; String(global.display.get_tab_list(imports.gi.Meta.TabList.NORMAL_ALL, null).includes(w))")" = false ]'
 
@@ -144,15 +155,28 @@ EOF
   js 'const i = global.display.list_all_windows().find(w => w.get_title() === "fake desktop icons"); i.raise(); "ok"' >/dev/null
   sleep 1
   stack() { js 'JSON.stringify(global.get_window_actors().map(a => a.meta_window).filter(w => w.get_title() !== "Umbra").map(w => /^umbra:/.test(w.get_title() ?? "") ? "umbra" : w.get_title()))'; }
-  for _ in 1 2 3 4 5 6; do order=$(stack); echo "$order" | grep -q "fake desktop icons.*umbra.*a normal window" && break; sleep 0.5; done # the painted order follows a restack a frame later
+  if [ "$native" = true ]; then want='fake desktop icons.*umbra.*a normal window'
+  else want='^\["umbra","umbra",'; fi # 46-48: no desktop type for the stand-in either; the widgets are at the very bottom
+  for _ in 1 2 3 4 5 6; do order=$(stack); echo "$order" | grep -q "$want" && break; sleep 0.5; done # the painted order follows a restack a frame later
   echo "      stacking, bottom to top: $order"
-  check 'the widget is above the desktop icons (even after they raised themselves) and below the normal window' 'echo "$order" | grep -q "fake desktop icons.*umbra.*a normal window"'
-  check 'the overview leaves it out (desktop windows and skip-taskbar windows are not overview windows)' \
-    '[ "$(js "$q; String(w.get_window_type() === imports.gi.Meta.WindowType.DESKTOP && w.is_skip_taskbar())")" = true ]'
+  if [ "$native" = true ]; then
+    check 'the widget is above the desktop icons (even after they raised themselves) and below the normal window' 'echo "$order" | grep -q "$want"'
+    check 'the overview leaves it out (desktop windows and skip-taskbar windows are not overview windows)' \
+      '[ "$(js "$q; String(w.get_window_type() === imports.gi.Meta.WindowType.DESKTOP && w.is_skip_taskbar())")" = true ]'
+  else
+    check 'the widgets stay at the bottom, below every normal window (even one raised after them)' 'echo "$order" | grep -q "$want"'
+    js 'import("resource:///org/gnome/shell/ui/workspace.js").then(m => { globalThis.__ws = m; }); "ok"' >/dev/null; sleep 0.5
+    check 'the overview leaves it out (the extension filters it from the overview)' \
+      '[ "$(js "$q; String(__ws.Workspace.prototype._isOverviewWindow.call({}, w))")" = false ]'
+    # The stand-in is a normal window here, above the widgets: close it so it doesn't take the clicks below.
+    js 'global.display.list_all_windows().find(w => w.get_title() === "fake desktop icons").delete(global.display.get_current_time_roundtrip()); "ok"' >/dev/null
+  fi
 
-  # Focus gating, with the compositor's own virtual pointer and keyboard as the "real" input.
-  kb='globalThis.__kb ??= global.stage.context.get_backend().get_default_seat().create_virtual_device(imports.gi.Clutter.InputDeviceType.KEYBOARD_DEVICE)'
-  ptr='globalThis.__ptr ??= global.stage.context.get_backend().get_default_seat().create_virtual_device(imports.gi.Clutter.InputDeviceType.POINTER_DEVICE)'
+  # Focus gating, with the compositor's own virtual pointer and keyboard as the "real" input (46 has no Clutter.Context
+  # backend getter; the default backend is the same object there).
+  backend='(global.stage.context?.get_backend?.() ?? imports.gi.Clutter.get_default_backend())'
+  kb="globalThis.__kb ??= $backend.get_default_seat().create_virtual_device(imports.gi.Clutter.InputDeviceType.KEYBOARD_DEVICE)"
+  ptr="globalThis.__ptr ??= $backend.get_default_seat().create_virtual_device(imports.gi.Clutter.InputDeviceType.POINTER_DEVICE)"
   type() { for c in $(echo "$1" | fold -w1); do
       js "$kb; const t = imports.gi.GLib.get_monotonic_time(); const k = imports.gi.Clutter.unicode_to_keysym('$c'.charCodeAt(0)); __kb.notify_keyval(t, k, imports.gi.Clutter.KeyState.PRESSED); __kb.notify_keyval(t + 1000, k, imports.gi.Clutter.KeyState.RELEASED); 'ok'" >/dev/null; sleep 0.05; done; }
   click() { js "$ptr; const C = imports.gi.Clutter; const t = imports.gi.GLib.get_monotonic_time(); __ptr.notify_absolute_motion(t, $1, $2); __ptr.notify_button(t + 1000, C.BUTTON_PRIMARY, C.ButtonState.PRESSED); 'ok'" >/dev/null
@@ -255,10 +279,16 @@ EOF
 
   # The extension going away. Disabled and enabled again quickly (a reload): the widget is hidden meanwhile (never a
   # plain window above the user's apps), then registered and pinned again.
-  ext() { gdbus call --session --dest org.gnome.Shell.Extensions --object-path /org/gnome/Shell/Extensions --method "org.gnome.Shell.Extensions.$1" "$uuid" >/dev/null; }
-  mapped() { js 'String(global.display.list_all_windows().some(w => /^umbra:/.test(w.get_title() ?? "") && w.get_window_type() !== imports.gi.Meta.WindowType.DESKTOP && w.showing_on_its_workspace()))'; }
-  pinned() { js 'String(global.display.list_all_windows().filter(w => /^umbra:/.test(w.get_title() ?? "") && w.get_window_type() === imports.gi.Meta.WindowType.DESKTOP && w.showing_on_its_workspace()).length)'; }
+  # The shell exports org.gnome.Shell.Extensions on its own name; org.gnome.Shell.Extensions as a bus name is the
+  # Extensions app's activatable service on 46, which isn't the shell (the call silently did nothing there).
+  ext() { gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method "org.gnome.Shell.Extensions.$1" "$uuid" >/dev/null \
+    || { echo "FAIL  $1 $uuid did not reach the shell"; failed=1; }; }
+  ext_state() { js "String(Main.extensionManager.lookup('$uuid')?.state)"; } # 1 enabled; 2 disabled (46-48) / inactive
+  [ -n "${UMBRA_GNOME_DEBUG:-}" ] && echo "      extension state before: $(ext_state)"
+  mapped() { js "String(global.display.list_all_windows().some(w => /^umbra:/.test(w.get_title() ?? '') && !$ourjs && w.showing_on_its_workspace()))"; }
+  pinned() { js "String(global.display.list_all_windows().filter(w => /^umbra:/.test(w.get_title() ?? '') && $ourjs && w.showing_on_its_workspace()).length)"; }
   ext DisableExtension; sleep 0.7
+  check "the extension really is disabled (state $(ext_state))" '[ "$(ext_state)" != 1 ] && grep -q "extension went away" "$UMBRA_DATA_DIR/umbra.log"'
   check 'disabled: no Umbra window is left as a plain window' '[ "$(mapped)" = false ]'
   # A widget opened while the extension is away is held back, never shown as a plain window.
   $UMBRACTL add-instance edit-widget >/dev/null 2>&1; sleep 1.5
