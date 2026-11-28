@@ -39,6 +39,11 @@ step 'second launch'
 timeout 15 "$UMBRA_BIN" >/dev/null 2>&1; code=$?
 if [ $code = 0 ] && kill -0 "$UMBRA_PID" 2>/dev/null; then pass 'a second umbra exited and the first keeps running'
 else fail "second launch: exit $code, first instance alive: $(kill -0 "$UMBRA_PID" 2>/dev/null && echo yes || echo no)"; fi
+# From another session (a terminal vs the app menu vs autostart): the single-instance lock is per user, not per session id.
+timeout 15 setsid -w "$UMBRA_BIN" --background >/dev/null 2>&1; code=$?
+if [ $code = 0 ] && kill -0 "$UMBRA_PID" 2>/dev/null; then pass 'a second umbra from another session (setsid) exited too'
+else fail "second launch from another session: exit $code (124: it kept running as a second host on the same profile)"
+  for p in $(pgrep -xf "$UMBRA_BIN --background"); do [ "$p" != "$UMBRA_PID" ] && kill "$p"; done; fi
 
 step 'list'
 ctl list
