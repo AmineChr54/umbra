@@ -82,9 +82,14 @@ static class GnomeShell
     {
         var i = -1;
         for (var k = 0; k < from.Count; k++) if (from[k].Bounds.Contains(p)) { i = k; break; }
-        if (i < 0 || string.IsNullOrEmpty(from[i].Connector)) return p;
+        if (i < 0) return p;
         var j = -1;
-        for (var k = 0; k < to.Count; k++) if (to[k].Connector == from[i].Connector) { j = k; break; }
+        if (!string.IsNullOrEmpty(from[i].Connector))
+            for (var k = 0; k < to.Count; k++) if (to[k].Connector == from[i].Connector) { j = k; break; }
+        // One unnamed monitor on either side is the same monitor (Mutter's dummy and virtual monitors have no connector):
+        // without this a scaled single screen kept logical coordinates on a physical stage (widgets at half their place).
+        // Two different names stay unpaired: the two lists disagree (a monitor change in flight).
+        if (j < 0 && from.Count == 1 && to.Count == 1 && (string.IsNullOrEmpty(from[0].Connector) || string.IsNullOrEmpty(to[0].Connector))) j = 0;
         if (j < 0) return p;
         var (a, b) = (from[i].Bounds, to[j].Bounds);
         if (a.Width <= 0 || a.Height <= 0) return p;
