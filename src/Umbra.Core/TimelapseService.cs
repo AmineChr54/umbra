@@ -1,9 +1,4 @@
 using System.Text.Json.Nodes;
-using Windows.Media.Capture;
-using Windows.Media.Editing;
-using Windows.Media.MediaProperties;
-using Windows.Media.Transcoding;
-using Windows.Storage;
 
 namespace Umbra;
 
@@ -16,10 +11,11 @@ interface ITimelapseCamera : IDisposable
 
 /// <summary>
 /// Runs <c>umbra.timelapse</c> recordings in the host: the page only starts, stops and watches; it never sees a frame
-/// or a full path. One session at a time (one camera). Stills go to %APPDATA%\Umbra\data\timelapse\&lt;instance&gt;, are
-/// rendered to an MP4 with Windows' own encoder (<see cref="RenderMp4Async"/>, no external program), then deleted.
-/// Cancel, nothing captured, and Umbra exiting delete the stills without rendering. While the widget is hidden the
-/// session pauses with the camera closed. Local only: nothing here touches the network. Per-still work runs off the UI thread.
+/// or a full path. One session at a time (one camera). Stills go to &lt;data&gt;/data/timelapse/&lt;instance&gt;, are
+/// rendered to an MP4 by the platform's renderer, then deleted. Cancel, nothing captured, and Umbra exiting delete the
+/// stills without rendering. While the widget is hidden the session pauses with the camera closed. Local only: nothing
+/// here touches the network. Per-still work runs off the UI thread. Platform-neutral: each host passes its camera, its
+/// renderer and its wording of camera errors (Windows: <c>WindowsTimelapse</c>; Linux: the camera portal + GStreamer).
 /// </summary>
 sealed class TimelapseService : IDisposable
 {
@@ -59,6 +55,7 @@ sealed class TimelapseService : IDisposable
     readonly Func<DateTime> _now;
     readonly Func<TimeSpan, CancellationToken, Task> _delay;
     readonly Func<string, long> _freeBytes;
+    readonly Func<Exception, string> _cameraError;
     readonly string _root;
     readonly object _gate = new();
     Session? _session;
@@ -73,15 +70,26 @@ sealed class TimelapseService : IDisposable
         Func<IReadOnlyList<string>, TimelapsePlan, string, CancellationToken, Task>? render = null,
         Func<DateTime>? now = null,
         Func<TimeSpan, CancellationToken, Task>? delay = null,
-        Func<string, long>? freeBytes = null)
+        Func<string, long>? freeBytes = null,
+        Func<Exception, string>? cameraError = null)
     {
         _root = framesRoot;
-        _camera = camera ?? (() => new WindowsCamera());
-        _render = render ?? RenderMp4Async;
+        // Without a backend (a host that has none yet) every start ends at once with this reason, never silently.
+        _camera = camera ?? (() => throw new TimelapseException("The camera is not available on this system"));
+        _render = render ?? ((_, _, _, _) => throw new TimelapseException("Making videos is not available on this system"));
         _now = now ?? (() => DateTime.UtcNow);
         _delay = delay ?? Task.Delay;
         _freeBytes = freeBytes ?? FreeBytes;
+        _cameraError = cameraError ?? DefaultCameraError;
     }
+
+    /// <summary>Camera failures in plain words when the host has no wording of its own.</summary>
+    public static string DefaultCameraError(Exception ex) => ex switch
+    {
+        TimelapseException => ex.Message,
+        UnauthorizedAccessException => "The camera was blocked by the system",
+        _ => $"The camera could not be opened: {ex.Message}",
+    };
 
     /// <summary>The app-wide stills folder.</summary>
     public static string DefaultRoot => Path.Combine(AppPaths.DataDir, "data", "timelapse");
@@ -284,7 +292,7 @@ sealed class TimelapseService : IDisposable
                     if (ex is UnauthorizedAccessException)
                     {
                         // The camera privacy switch was turned off meanwhile: retrying won't help, so say so at once.
-                        lock (_gate) s.Error = CameraError(ex);
+                        lock (_gate) s.Error = _cameraError(ex);
                         break;
                     }
                     // Reopen for the next still: a camera that was lost (display off, sleep, another app, privacy switch)
@@ -304,7 +312,7 @@ sealed class TimelapseService : IDisposable
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            lock (_gate) s.Error = CameraError(ex);
+            lock (_gate) s.Error = _cameraError(ex);
             Log.Write($"[{s.Instance}] timelapse camera failed: {ex}");
         }
         finally { Close(); }
@@ -358,13 +366,6 @@ sealed class TimelapseService : IDisposable
         catch (Exception ex) { Log.Write($"Timelapse: could not delete a partial video: {ex.Message}"); }
     }
 
-    static string CameraError(Exception ex) => ex switch
-    {
-        UnauthorizedAccessException => "Windows blocked the camera. Turn on Settings > Privacy & security > Camera > Let desktop apps access your camera.",
-        _ when ex.HResult == unchecked((int)0xC00D36D5) => "No camera was found",
-        _ => $"The camera could not be opened: {ex.Message}",
-    };
-
     static long FreeBytes(string path)
     {
         try { return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path))!).AvailableFreeSpace; }
@@ -388,78 +389,5 @@ sealed class TimelapseService : IDisposable
         try { s.Loop.Wait(TimeSpan.FromSeconds(3)); } catch (AggregateException) { }
         DeletePartial(s);
         DeleteDir(s.Dir);
-    }
-
-    /// <summary>
-    /// Stills to MP4 (H.264) with Windows' MediaComposition: each still is a clip of exactly one frame at the plan's fps
-    /// (<see cref="TimelapsePlan.ClipDuration"/>), encoded at 720p and the plan's frame rate.
-    /// </summary>
-    internal static async Task RenderMp4Async(IReadOnlyList<string> frames, TimelapsePlan plan, string output, CancellationToken ct)
-    {
-        var composition = new MediaComposition();
-        for (var i = 0; i < frames.Count; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            var still = await StorageFile.GetFileFromPathAsync(frames[i]).AsTask(ct).ConfigureAwait(false);
-            composition.Clips.Add(await MediaClip.CreateFromImageFileAsync(still, plan.ClipDuration(i)).AsTask(ct).ConfigureAwait(false));
-        }
-        var profile = MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD720p);
-        profile.Video.FrameRate.Numerator = (uint)plan.Fps;
-        profile.Video.FrameRate.Denominator = 1;
-        var folder = await StorageFolder.GetFolderFromPathAsync(Path.GetDirectoryName(output)!).AsTask(ct).ConfigureAwait(false);
-        var file = await folder.CreateFileAsync(Path.GetFileName(output), CreationCollisionOption.FailIfExists).AsTask(ct).ConfigureAwait(false);
-        var result = await composition.RenderToFileAsync(file, MediaTrimmingPreference.Precise, profile).AsTask(ct).ConfigureAwait(false);
-        if (result != TranscodeFailureReason.None) throw new TimelapseException($"Windows could not encode the video ({result})");
-    }
-
-    /// <summary>The default webcam through Windows.Media.Capture (no WebView involved, so no page ever gets the stream).</summary>
-    sealed class WindowsCamera : ITimelapseCamera
-    {
-        /// <summary>Stills are taken at the largest photo size up to this width (720p): enough for a 720p video, small on disk.</summary>
-        const uint MaxWidth = 1280;
-        MediaCapture? _capture;
-        /// <summary>Set by <see cref="MediaCapture.Failed"/>: the device was lost or stopped, so every later still would fail too.</summary>
-        volatile string? _failed;
-
-        public async Task OpenAsync(CancellationToken ct)
-        {
-            _capture = new MediaCapture();
-            _capture.Failed += (_, e) => _failed = string.IsNullOrWhiteSpace(e.Message) ? $"0x{e.Code:X8}" : e.Message.Trim();
-            await _capture.InitializeAsync(new MediaCaptureInitializationSettings
-            {
-                StreamingCaptureMode = StreamingCaptureMode.Video,
-                MemoryPreference = MediaCaptureMemoryPreference.Cpu,
-            }).AsTask(ct).ConfigureAwait(false);
-            try
-            {
-                var best = _capture.VideoDeviceController.GetAvailableMediaStreamProperties(MediaStreamType.Photo)
-                    .OfType<VideoEncodingProperties>()
-                    .Where(p => p.Width <= MaxWidth)
-                    .OrderByDescending(p => p.Width * p.Height)
-                    .FirstOrDefault()
-                    ?? _capture.VideoDeviceController.GetAvailableMediaStreamProperties(MediaStreamType.VideoPreview)
-                    .OfType<VideoEncodingProperties>()
-                    .Where(p => p.Width <= MaxWidth)
-                    .OrderByDescending(p => p.Width * p.Height)
-                    .FirstOrDefault();
-                if (best is not null)
-                    await _capture.VideoDeviceController.SetMediaStreamPropertiesAsync(MediaStreamType.Photo, best).AsTask(ct).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                Log.Write($"Timelapse: could not pick a 720p photo size, using the camera default: {ex.Message}");
-            }
-            await Task.Delay(1500, ct).ConfigureAwait(false); // let auto exposure and white balance settle before the first still
-        }
-
-        public async Task CaptureAsync(string jpegPath, CancellationToken ct)
-        {
-            if (_failed is { } why) throw new TimelapseException($"The camera failed: {why}"); // the service reopens it
-            var folder = await StorageFolder.GetFolderFromPathAsync(Path.GetDirectoryName(jpegPath)!).AsTask(ct).ConfigureAwait(false);
-            var file = await folder.CreateFileAsync(Path.GetFileName(jpegPath), CreationCollisionOption.ReplaceExisting).AsTask(ct).ConfigureAwait(false);
-            await _capture!.CapturePhotoToStorageFileAsync(ImageEncodingProperties.CreateJpeg(), file).AsTask(ct).ConfigureAwait(false);
-        }
-
-        public void Dispose() => _capture?.Dispose();
     }
 }

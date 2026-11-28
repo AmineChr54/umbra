@@ -202,7 +202,7 @@ public class TimelapseTests : IDisposable
         var clock = new FakeClock();
         var svc = new TimelapseService(_root, () => { var c = next(cams.Count); cams.Add(c); return c; },
             (_, _, output, _) => { File.WriteAllText(output, "mp4"); return Task.CompletedTask; },
-            () => clock.Now, clock.Delay, _ => 10_000_000_000);
+            () => clock.Now, clock.Delay, _ => 10_000_000_000, WindowsTimelapse.CameraError);
         return (svc, cams, clock);
     }
 
@@ -270,7 +270,7 @@ public class TimelapseTests : IDisposable
                 if (cams.Sum(c => c.Shots) == 2 && !hidden) { hidden = true; svc!.SetPaused("demo", true); }
                 else if (hidden && d == TimelapseService.PausePoll && ++clock.Polls == 3) svc!.SetPaused("demo", false);
                 await clock.Delay(d, ct);
-            }, _ => 10_000_000_000);
+            }, _ => 10_000_000_000, WindowsTimelapse.CameraError);
         svc.Start("demo", "demo", TimelapsePlan.Create(5, 100, 10), Out);
         await svc.Completion;
 
