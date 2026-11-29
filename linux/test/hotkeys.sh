@@ -79,7 +79,7 @@ cat > "$UMBRA_DATA_DIR/bare-bus.conf" <<EOF
 <busconfig><type>session</type><listen>unix:dir=$UMBRA_DATA_DIR</listen>
 <policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>
 EOF
-bare=$(dbus-daemon --config-file="$UMBRA_DATA_DIR/bare-bus.conf" --print-address --print-pid --fork)
+bare=$(dbus-daemon --config-file="$UMBRA_DATA_DIR/bare-bus.conf" --print-address=1 --print-pid=1 --fork)
 bare_addr=$(echo "$bare" | head -1); bare_pid=$(echo "$bare" | sed -n 2p)
 DBUS_SESSION_BUS_ADDRESS=$bare_addr WAYLAND_DISPLAY=umbra-test-none "$UMBRA_BIN" --background >> "$UMBRA_DATA_DIR/stdout.txt" 2>&1 & UMBRA_PID=$!
 for _ in $(seq 1 40); do $UMBRACTL status >/dev/null 2>&1 && break; sleep 0.5; done

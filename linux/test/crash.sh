@@ -56,12 +56,14 @@ $UMBRACTL capture clock "$out/stopped.png" >/dev/null 2>&1
 check 'the stopped page can be captured' '[ -s "$out/stopped.png" ]'
 check 'privacy counts 4 crashes and says the widget stopped' '$UMBRACTL privacy clock | tr -d " \n" | grep -q "\"crashes\":{\"count\":4,\"stopped\":true}"'
 
-# A real click on the Reload button (centred, in the lower half of the page).
+# A real click on the Reload button: the left one of the centred Reload / Report pair, in the lower half of the page.
+# Not the page's centre: that is the gap between the two buttons with Ubuntu 24.04's font metrics.
 ready_before=$(count '\[clock\] ready$')
 w=$(xdotool search --name "Umbra - Clock" | head -1)
 eval "$(xdotool getwindowgeometry --shell "$w")"
-for dy in 62 68 74 56 80; do
-  xdotool mousemove $((X + WIDTH / 2)) $((Y + HEIGHT * dy / 100)) click 1
+for at in "36 73" "36 68" "40 62" "32 78" "44 74"; do
+  set -- $at
+  xdotool mousemove $((X + WIDTH * $1 / 100)) $((Y + HEIGHT * $2 / 100)) click 1
   sleep 1.5
   [ "$(count '\[clock\] ready$')" -gt "$ready_before" ] && break
 done
