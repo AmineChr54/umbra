@@ -11,6 +11,8 @@ static partial class Gst
     const string Lib = "libgstreamer-1.0.so.0";
     const int StateNull = 1, StatePlaying = 4;
     const int MessageEos = 1, MessageError = 2;
+    /// <summary>Offset of GstMessage.type: sizeof(GstMiniObject) on 64-bit, stable across GStreamer 1.x.</summary>
+    const int MessageTypeOffset = 64;
 
     [LibraryImport(Lib)] private static partial int gst_init_check(IntPtr argc, IntPtr argv, out IntPtr error);
     [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)] private static partial IntPtr gst_parse_launch(string description, out IntPtr error);
@@ -72,18 +74,19 @@ static partial class Gst
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
-                // The filter decides the message type, so no GstMessage field is read from managed code.
-                var error = gst_bus_timed_pop_filtered(bus, 100_000_000UL /* 100 ms */, MessageError);
-                if (error != IntPtr.Zero)
+                // One pop for both: the filter discards every message it doesn't match, so popping errors first lost the EOS.
+                var msg = gst_bus_timed_pop_filtered(bus, 100_000_000UL /* 100 ms */, MessageError | MessageEos);
+                if (msg != IntPtr.Zero)
                 {
-                    gst_message_parse_error(error, out var gerror, out var debug);
+                    // GstMessage.type follows the 64-byte GstMiniObject header on 64-bit (x64 and arm64, the only builds).
+                    var isError = (Marshal.ReadInt32(msg, MessageTypeOffset) & MessageError) != 0;
+                    if (!isError) { gst_mini_object_unref(msg); return; }
+                    gst_message_parse_error(msg, out var gerror, out var debug);
                     var text = Free(gerror);
                     if (debug != IntPtr.Zero) g_free(debug);
-                    gst_mini_object_unref(error);
+                    gst_mini_object_unref(msg);
                     throw new TimelapseException(text ?? "The video pipeline failed");
                 }
-                var eos = gst_bus_timed_pop_filtered(bus, 0, MessageEos);
-                if (eos != IntPtr.Zero) { gst_mini_object_unref(eos); return; }
                 if (DateTime.UtcNow > deadline) throw new TimelapseException("The camera stopped answering");
             }
         }

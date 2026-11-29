@@ -35,13 +35,14 @@ UMBRA_TEST_CAMERA=pattern "$here/headless.sh" -w "$here/camera-widget" -s 4 -- b
   [ -n "${SHOT:-}" ] && import -window root "$SHOT"
   eval "$(xdotool getwindowgeometry --shell "$win")"
   # Allow is the left of the two buttons in the bottom-right corner. A click at once, before the pointer came onto it, does nothing.
-  ax=$((X + WIDTH - 118)); ay=$((Y + HEIGHT - 34))
+  ax=$((X + WIDTH - 131)); ay=$((Y + HEIGHT - 54))
   xdotool mousemove $ax $ay click 1; sleep 0.5
   xdotool search --name "allow this widget to use your camera" >/dev/null && echo "ok    Allow does nothing before it is armed" \
     || fail "the prompt took a click that came before Allow was armed"
   xdotool mousemove $((ax - 200)) $((ay - 100)); sleep 0.3
   xdotool mousemove $ax $ay; sleep 1.2
   xdotool click 1; sleep 1
+  [ -n "${REC_SHOT:-}" ] && import -window root "$REC_SHOT" # while recording: the red dot on the widget
   xdotool search --name "allow this widget to use your camera" >/dev/null && fail "Allow did not close the prompt"
 
   for _ in $(seq 1 60); do get last | grep -q "\"file\": \"Timelapse" && break; sleep 0.5; done
