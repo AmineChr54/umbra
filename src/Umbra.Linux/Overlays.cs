@@ -138,9 +138,11 @@ abstract class OverlayWindow
         window.umbra-pill button:hover, window.umbra-tabs button:hover { background: #24242c; }
         window.umbra-pill button.done { background: #8b93ff; color: #0b0b10; border-color: #8b93ff; padding: 1px 16px; }
         /* The tab strip as Windows draws it (GroupTabs.OnPaint): a black strip with the 8 px corners and thin line of a widget
-           window, one filled 30 px cell per tab, the active one in the accent at 16 % with an accent line and an accent icon. */
-        window.umbra-tabs > box { background: #000; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); padding: 3px; }
-        window.umbra-tabs button { min-width: 30px; min-height: 30px; padding: 0; background: #111114; border: 1px solid transparent;
+           window, one filled 30 px cell per tab, the active one in the accent at 16 % with an accent line and an accent icon.
+           Sizes are Windows' TabStripGeometry with the borders inside them: a 30 px cell (28 + its 1 px line), a 36 px strip
+           (1 px line + 2 px padding on each side), so the strip keeps its 3 px gap above the widget. */
+        window.umbra-tabs > box { background: #000; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); padding: 2px; }
+        window.umbra-tabs button { min-width: 28px; min-height: 28px; margin: 0; padding: 0; background: #111114; border: 1px solid transparent;
             border-radius: 8px; color: #a3a7b1; font-size: 14px; font-weight: 700; }
         window.umbra-tabs button:hover { background: #17171c; color: #f4f5f7; }
         window.umbra-tabs button.active { background: rgba(139,147,255,0.16); border-color: #8b93ff; color: #8b93ff; }
