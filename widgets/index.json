@@ -479,10 +479,10 @@
       "name": "Script Runner",
       "description": "Run your own PowerShell, Python or Bash scripts from the desktop: ones that finish (with exit code, time and output) and ones that keep running, like a tunnel or a server. Add them in Settings, give them a name, and press Run.",
       "author": "AmineChr54",
-      "version": "1.7.1",
+      "version": "1.8.0",
       "category": "developer",
       "manifestVersion": 1,
-      "changelog": "AI agents can manage your scripts once you switch it on in Settings (README). The output keeps its room on a short widget, and the arrow keys only move the widget while you edit the layout.",
+      "changelog": "Organise lots of scripts: right-click a script to colour it, pin it, put it in a group or make it ask before running; groups fold, get a colour and can be renamed; drag scripts to reorder them or move them between groups; search once there are more than a few.",
       "preview": "preview.png",
       "platforms": [
         "windows"
@@ -493,6 +493,7 @@
       "files": [
         "README.md",
         "index.html",
+        "organize.js",
         "preview.png",
         "runner.css",
         "runner.js",

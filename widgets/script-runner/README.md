@@ -50,6 +50,29 @@ administrator** for the script in Settings, then:
   finish, or never. The first click on Run asks whether Script Runner may notify; you can also switch on *Allow
   notifications* for this widget in Settings.
 
+## Organise lots of scripts
+
+Right-click a script for its menu:
+
+- **Run** / **Stop** (or **Turn on** / **Turn off** for a switch).
+- **Pin to top**: it shows in a *Pinned* section above everything else. Unpinning puts it back in its group.
+- **Ask before running**: Run (or the switch) first turns into **Run it** and a cancel button for a few seconds, so a
+  stray click on a risky script does nothing.
+- **A colour**: the whole row is tinted. The crossed-out circle removes it.
+- **Group**: pick an existing group or *No group*, or type a name under **New group…** and press Enter.
+
+Groups are sections with a header: click it to fold the group (its status dot still shows whether a script in it is
+running or failed). Right-click a header to rename the group, give it a colour (its scripts get a coloured left edge),
+move it up or down, fold all the others, or delete it. Deleting a group never deletes its scripts; they go to *No group*.
+
+**Drag** a script to reorder it. Drop it under another section's header to move it to that group (into *Pinned* pins it).
+With the widget focused (click it first): **↑/↓** select a script, **Alt+↑/↓** move it within its section, **Enter**
+runs it, **/** jumps to the search box. The search box shows once you have 8 or more scripts and matches names,
+descriptions and group names; **Esc** clears it. Shift+right-click still opens Umbra's own widget menu.
+
+The organisation is saved with the widget (not with your scripts), so editing a script in Settings keeps its colour and
+group. A script you delete drops out of it.
+
 ## Let AI agents manage your scripts
 
 Switch on **Let AI agents manage my scripts** under *Your scripts* in Settings, and an AI agent (Claude Code or any MCP

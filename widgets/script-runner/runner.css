@@ -1,9 +1,16 @@
 html, body { height: 100%; overflow: hidden; }
-.sr { height: 100%; display: flex; flex-direction: column; }
+.sr { position: relative; height: 100%; display: flex; flex-direction: column; }
 
 .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 20px 22px 6px; }
 .title { margin: 0; font-family: var(--font-display); font-size: 22px; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .count { font-size: 12px; color: var(--text-3); }
+.count[hidden] { display: none; }
+/* Search, once there are enough scripts (or "/" while the widget has focus). */
+.q { flex: 0 1 132px; min-width: 70px; height: 26px; margin: -4px 0; padding: 0 10px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface-1); color: var(--text); font: inherit; font-size: 12px; outline: none; }
+.q[hidden] { display: none; }
+.q::placeholder { color: var(--text-3); }
+.q:focus { border-color: var(--accent); }
+.q::-webkit-search-cancel-button { filter: invert(0.6); cursor: pointer; }
 
 .list { flex: 0 1 auto; min-height: 0; max-height: 190px; overflow-y: auto; padding: 4px 10px 6px; }
 .list::-webkit-scrollbar { width: 6px; }
@@ -101,4 +108,80 @@ body.resizing, body.resizing * { cursor: row-resize !important; user-select: non
   .switch.on { background: Highlight; }
   .switch .knob { background: ButtonText; }
   .switch.on .knob { background: HighlightText; }
+}
+
+/* ---------- sections (pinned, groups, no group): click to fold, right-click for the group's menu ---------- */
+
+.sec { display: flex; align-items: center; gap: 6px; margin: 8px 0 2px; padding: 5px 8px 5px 6px; border-radius: var(--radius-s); font-size: 11.5px; font-weight: 600; color: var(--text-2); cursor: pointer; user-select: none; outline: none; }
+.sec:first-child { margin-top: 0; }
+.sec:hover { background: var(--surface-1); }
+.sec:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
+.sec .chev { flex: none; width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transform: rotate(90deg); transition: transform 160ms var(--ease-out); }
+.sec.closed .chev { transform: none; }
+.sec-color { flex: none; width: 8px; height: 8px; border-radius: 2px; background: rgb(var(--tint)); }
+.sec-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sec-n { color: var(--text-3); font-weight: 500; }
+.sec .dot { width: 6px; height: 6px; margin-left: auto; }
+
+/* ---------- colours (right-click > colour): the whole row is tinted; a group's colour marks its rows' left edge ---------- */
+
+.tint-red,    .edge-red    { --tint: 255, 107, 107; }
+.tint-orange, .edge-orange { --tint: 255, 169, 77; }
+.tint-yellow, .edge-yellow { --tint: 255, 212, 59; }
+.tint-green,  .edge-green  { --tint: 81, 207, 102; }
+.tint-blue,   .edge-blue   { --tint: 77, 171, 247; }
+.tint-purple, .edge-purple { --tint: 177, 151, 252; }
+.row[class*="tint-"] { margin: 2px 0; background: rgba(var(--tint), 0.14); box-shadow: inset 0 0 0 1px rgba(var(--tint), 0.2); }
+.row[class*="tint-"]:hover { background: rgba(var(--tint), 0.2); }
+.row[class*="tint-"].sel { background: rgba(var(--tint), 0.24); box-shadow: inset 0 0 0 1px rgba(var(--tint), 0.35), inset 3px 0 0 rgb(var(--tint)); }
+.row[class*="edge-"] { box-shadow: inset 3px 0 0 rgba(var(--tint), 0.85); }
+
+/* ---------- ask before running ---------- */
+
+.confirm { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.go.yes { border-color: rgba(255,180,84,0.45); background: rgba(255,180,84,0.14); color: #ffb454; }
+.go.yes:hover { background: rgba(255,180,84,0.24); }
+.no { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 13px; background: none; color: var(--text-3); cursor: pointer; }
+.no:hover { background: var(--surface-3); color: var(--text); }
+.no svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.go:focus-visible, .no:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- right-click menu ---------- */
+
+.menu { position: absolute; z-index: 10; width: 224px; max-height: calc(100% - 12px); overflow-y: auto; padding: 6px; background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--radius-m); box-shadow: 0 12px 32px rgba(0,0,0,0.7); animation: menu-in 140ms var(--ease-out); }
+@keyframes menu-in { from { opacity: 0; transform: translateY(4px); } }
+.menu[hidden] { display: none; }
+.menu::-webkit-scrollbar { width: 6px; }
+.menu::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 3px; }
+.opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; padding: 6px 10px; border-radius: 7px; font-size: 12.5px; color: var(--text); cursor: pointer; outline: none; }
+.opt > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.opt:hover, .opt:focus-visible { background: var(--surface-3); }
+.opt.danger { color: #ff8a8e; }
+.opt .tick { flex: none; width: 12px; height: 12px; fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
+.opt.sel .tick { visibility: visible; }
+.sep { height: 1px; margin: 4px 6px; background: var(--line); }
+.menu-label { padding: 4px 10px 2px; font-size: 10.5px; font-weight: 600; color: var(--text-3); }
+.menu-groups { max-height: 160px; overflow-y: auto; }
+.menu-input { box-sizing: border-box; width: 100%; height: 30px; margin: 2px 0; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-1); color: var(--text); font: inherit; font-size: 12.5px; outline: none; }
+.menu-input:focus { border-color: var(--accent); }
+.menu-input::placeholder { color: var(--text-3); }
+.colors { display: flex; justify-content: space-between; gap: 4px; padding: 6px 8px; }
+.swatch { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: rgb(var(--tint)); cursor: pointer; transition: transform 120ms var(--ease-out), box-shadow 120ms; }
+.swatch:hover { transform: scale(1.12); }
+.swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.swatch.on { box-shadow: 0 0 0 2px var(--surface-2), 0 0 0 3.5px var(--text); }
+/* "No colour": an empty ring with a slash. */
+.swatch.none { background: linear-gradient(135deg, transparent 45%, var(--text-3) 45%, var(--text-3) 55%, transparent 55%); box-shadow: inset 0 0 0 1.5px var(--text-3); }
+.swatch.none.on { box-shadow: inset 0 0 0 1.5px var(--text-3), 0 0 0 2px var(--surface-2), 0 0 0 3.5px var(--text); }
+
+/* ---------- drag to reorder ---------- */
+
+.list.sorting, .list.sorting * { cursor: grabbing !important; user-select: none; }
+.list.sorting .row:not(.lifted), .list.sorting .sec { transition: transform 160ms var(--ease-out), background 120ms; }
+.row.lifted { position: relative; z-index: 2; transition: none; background: var(--surface-3); box-shadow: 0 10px 24px rgba(0,0,0,0.65), inset 0 0 0 1px var(--line-strong); }
+.row.lifted[class*="tint-"] { background: rgba(var(--tint), 0.3); }
+
+@media (forced-colors: active) {
+  .row[class*="tint-"], .row[class*="edge-"] { border: 1px solid CanvasText; }
+  .swatch, .sec-color { forced-color-adjust: none; }
 }

@@ -11,6 +11,7 @@
     <header class="head">
       <h1 class="title" id="title">Scripts</h1>
       <span class="count num" id="count"></span>
+      <input class="q" id="q" type="search" placeholder="Search" aria-label="Search scripts" autocomplete="off" spellcheck="false" data-no-drag hidden>
     </header>
 
     <section class="list" id="list" data-no-drag></section>
@@ -27,9 +28,11 @@
       <pre class="log" id="log" tabindex="0"></pre>
       <div class="history" id="history" hidden></div>
     </section>
+    <div class="menu ctx" id="ctx" role="menu" data-no-drag hidden></div>
   </main>
 
   <script src="https://umbra.local/shared/umbra.js"></script>
+  <script src="organize.js"></script>
   <script src="runner.js"></script>
 </body>
 </html>

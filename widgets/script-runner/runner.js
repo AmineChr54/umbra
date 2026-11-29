@@ -15,6 +15,10 @@ let live = null;             // { id, text } live output of the selected script 
 let clearMarks = {};
 let listHeight = 0;          // the list's height set with the handle under it, in CSS px; 0 = the default (up to 190 px)
 let loadError = "";
+let loadedFromHost = false;  // the list came from umbra.commands(), so a script missing from it was deleted
+/** Colours, groups, pinned, manual order (organize.js); saved as "org". */
+let org = Org.normalize({});
+let filter = "";             // the search box
 let first = true;
 let autoTimer = null;
 
@@ -70,8 +74,10 @@ async function loadCommands() {
     }
     commands.sort((a, b) => Number(!!b.user) - Number(!!a.user));
     loadError = "";
+    loadedFromHost = typeof umbra.commands === "function";
   } catch (err) {
     commands = [];
+    loadedFromHost = false;
     loadError = `Could not load the scripts (${err.message || err})`;
   }
   await loadServices();
@@ -107,9 +113,24 @@ async function loadState() {
   selected = ui && typeof ui.selected === "string" ? ui.selected : null;
   clearMarks = ui && ui.cleared && typeof ui.cleared === "object" && !Array.isArray(ui.cleared) ? ui.cleared : {};
   listHeight = ui && Number.isFinite(ui.listHeight) && ui.listHeight > 0 ? ui.listHeight : 0;
+  org = Org.normalize(await umbra.store.get("org", {}));
 }
 const saveResults = () => umbra.store.set("results", results).catch((e) => console.error("Script Runner: could not save", e));
 const saveUi = () => umbra.store.set("ui", { selected, cleared: clearMarks, listHeight }).catch(() => {});
+const saveOrg = () => umbra.store.set("org", org).catch((e) => console.error("Script Runner: could not save", e));
+/** Changes the organisation, saves it and redraws. */
+function setOrg(next) {
+  if (next === org) return;
+  org = next;
+  saveOrg();
+  render();
+}
+/** Scripts deleted in Settings drop out of the saved order and colours (only after a list that loaded fine). */
+function pruneOrg() {
+  if (!loadedFromHost) return;
+  const next = Org.prune(org, commands.map((c) => c.id));
+  if (JSON.stringify(next) !== JSON.stringify(org)) { org = next; saveOrg(); }
+}
 
 /* The handle between the list and the output panel: drag it to give one more height and the other less. */
 const splitEl = $("split"), outEl = $("out");
@@ -502,29 +523,63 @@ function button(c) {
   return { label: "Run", act: "run", cls: "", disabled: false };
 }
 
+const ICON_CHEVRON = '<svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 2l3 3-3 3"/></svg>';
+
+/** The scripts drawn as rows (a switch's status script is part of its switch). */
+const rowCommands = () => commands.filter((c) => !isCheck(c));
+/** The sections as drawn now (organize.js), remembered for keyboard moves and drops. */
+let sections = [];
+
+/** The status dot of a section header: running beats failing beats on. */
+function sectionDot(items) {
+  const dots = items.map(dotClass);
+  return dots.includes("run") ? "run" : dots.some((d) => d === "fail" || d === "timeout" || d === "error") ? "fail"
+    : dots.includes("warn") ? "warn" : dots.includes("live") ? "live" : "";
+}
+
+function sectionHtml(s) {
+  const dot = sectionDot(s.all);
+  return `<div class="sec${s.collapsed ? " closed" : ""}" data-section="${esc(s.key)}" role="button" tabindex="0" aria-expanded="${!s.collapsed}">
+    ${ICON_CHEVRON}${s.color ? `<span class="sec-color tint-${s.color}"></span>` : ""}<span class="sec-name">${esc(s.title)}</span>
+    <span class="sec-n num">${s.count}</span>${dot ? `<span class="dot ${dot}"></span>` : ""}</div>`;
+}
+
 function renderList() {
   if (loadError) { listEl.innerHTML = `<div class="empty">${esc(loadError)}</div>`; return; }
   if (!commands.length) {
     listEl.innerHTML = `<div class="empty">No scripts yet. Add one in Settings: My widgets, Script Runner, Add script. There are examples to start from.</div>`;
     return;
   }
-  listEl.innerHTML = commands.filter((c) => !isCheck(c)).map((c) => {
-    const s = subtitle(c), b = button(c), sw = isSwitch(c);
-    let control = `<button class="go ${b.cls}" data-act="${b.act}" data-cmd="${esc(c.id)}" ${b.disabled ? "disabled" : ""}>${b.label}</button>`;
-    if (sw) {
-      const st = switchState(c);
-      const busy = running.has(c.id) || (keeps(c) && !!services.get(c.id)?.restarting);
-      const label = `${nameOf(c)}: ${st.on ? "on" : st.on === false ? "off" : "unknown"}`;
-      control = `<button class="switch${st.on ? " on" : ""}${st.on === null ? " unknown" : ""}${busy ? " busy" : ""}" role="switch" aria-checked="${st.on === true}"
-        aria-label="${esc(label)}" title="${esc(label)}" data-act="flip" data-cmd="${esc(c.id)}" ${busy || (keeps(c) && st.on && !canStop) ? "disabled" : ""}><span class="knob"></span></button>`;
-    }
-    const tags = `${keeps(c) && !sw ? '<span class="tag">keeps running</span>' : ""}${admin(c) ? '<span class="tag">admin</span>' : ""}`;
-    return `<div class="row${c.id === selected ? " sel" : ""}${sw ? " is-switch" : ""}" data-id="${esc(c.id)}">
-      <span class="dot ${dotClass(c)}"></span>
-      <div class="info"><div class="name">${esc(nameOf(c))}${tags}</div><div class="sub num ${s.cls}">${esc(s.text)}</div></div>
-      ${control}
-    </div>`;
-  }).join("");
+  sections = Org.layout(org, rowCommands(), filter);
+  const groupColor = new Map(org.groups.map((g) => [g.id, g.color]));
+  const html = sections.map((s) => (s.headless ? "" : sectionHtml(s)) + s.items.map((c) => rowHtml(c, s, groupColor)).join("")).join("");
+  listEl.innerHTML = html || `<div class="empty">No script matches “${esc(filter)}”.</div>`;
+}
+
+/** One script row; `sec` is its section, `groupColor` maps group ids to their colours. */
+function rowHtml(c, sec, groupColor) {
+  const s = subtitle(c), b = button(c), sw = isSwitch(c), m = Org.metaOf(org, c.id);
+  let control = `<button class="go ${b.cls}" data-act="${b.act}" data-cmd="${esc(c.id)}" ${b.disabled ? "disabled" : ""}>${b.label}</button>`;
+  if (confirming && confirming.id === c.id) {
+    const yes = confirming.act === "flip" ? (switchState(c).on ? "Turn off" : "Turn on") : "Run it";
+    control = `<span class="confirm"><button class="go yes" data-act="yes" data-cmd="${esc(c.id)}">${yes}</button>`
+      + `<button class="no" data-act="no" data-cmd="${esc(c.id)}" title="Cancel" aria-label="Cancel"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button></span>`;
+  } else if (sw) {
+    const st = switchState(c);
+    const busy = running.has(c.id) || (keeps(c) && !!services.get(c.id)?.restarting);
+    const label = `${nameOf(c)}: ${st.on ? "on" : st.on === false ? "off" : "unknown"}`;
+    control = `<button class="switch${st.on ? " on" : ""}${st.on === null ? " unknown" : ""}${busy ? " busy" : ""}" role="switch" aria-checked="${st.on === true}"
+      aria-label="${esc(label)}" title="${esc(label)}" data-act="flip" data-cmd="${esc(c.id)}" ${busy || (keeps(c) && st.on && !canStop) ? "disabled" : ""}><span class="knob"></span></button>`;
+  }
+  const tags = `${keeps(c) && !sw ? '<span class="tag">keeps running</span>' : ""}${admin(c) ? '<span class="tag">admin</span>' : ""}`;
+  // Its own colour tints the row; a coloured group marks the rows without one by their left edge.
+  const gc = !m.color && m.group && !m.pinned ? groupColor.get(m.group) : "";
+  const cls = `${c.id === selected ? " sel" : ""}${sw ? " is-switch" : ""}${m.color ? ` tint-${m.color}` : ""}${gc ? ` edge-${gc}` : ""}${m.confirm ? " asks" : ""}`;
+  return `<div class="row${cls}" data-id="${esc(c.id)}" data-section="${esc(sec.key)}">
+    <span class="dot ${dotClass(c)}"></span>
+    <div class="info"><div class="name">${esc(nameOf(c))}${tags}</div><div class="sub num ${s.cls}">${esc(s.text)}</div></div>
+    ${control}
+  </div>`;
 }
 
 function outMeta() {
@@ -678,11 +733,17 @@ function renderHistory(c) {
   }).join("");
 }
 
+/** The search box shows once there are enough scripts to look for one (or while it holds a search). */
+const SEARCH_FROM = 8;
+
 function render() {
   $("title").textContent = String(opts().title || "Scripts");
-  const shown = commands.filter((c) => !isCheck(c)).length;
+  const shown = rowCommands().length;
   $("count").textContent = shown ? `${shown} script${shown > 1 ? "s" : ""}` : "";
-  renderList();
+  qEl.hidden = shown < SEARCH_FROM && !filter;
+  $("count").hidden = !qEl.hidden;
+  // A row being dragged keeps its place until it is dropped; the list is drawn again then.
+  if (sorting) renderPending = true; else renderList();
   renderOutput();
   if (!dragFrom) fitSplit();
   if (first) { first = false; requestAnimationFrame(() => umbra.rendered()); }
@@ -699,19 +760,381 @@ function tick() {
   poll();
 }
 
+// ---------- ask before running ----------
+// A script marked "Ask before running" (right-click) turns its Run button (or switch) into "Run it" + Cancel for a few seconds.
+
+let confirming = null; // { id, act, at }
+let confirmTimer = null;
+const CONFIRM_MS = 4000, CONFIRM_GUARD_MS = 350;
+
+function askFirst(c, act) {
+  confirming = { id: c.id, act, at: Date.now() };
+  clearTimeout(confirmTimer);
+  confirmTimer = setTimeout(cancelConfirm, CONFIRM_MS);
+  render();
+  listEl.querySelector(`.row[data-id="${CSS.escape(c.id)}"] .yes`)?.focus({ preventScroll: true });
+}
+function cancelConfirm() {
+  if (!confirming) return;
+  confirming = null;
+  clearTimeout(confirmTimer);
+  render();
+}
+
+/** Run, Stop or flip, as from the row's button (Run and flip ask first when the script is marked so). */
+function act(name, id, asked = false) {
+  const c = commands.find((x) => x.id === id);
+  if (!c) return;
+  // A click is the one moment Umbra may ask whether this widget can notify; it answers at once once you've decided.
+  if (name !== "stop" && String(opts().notify || "fail") !== "never" && typeof umbra.requestNotifications === "function")
+    umbra.requestNotifications().catch(() => {});
+  const turningOff = name === "flip" && keeps(c) && !!(services.get(c.id)?.running || services.get(c.id)?.restarting);
+  if (!asked && (name === "run" || (name === "flip" && !turningOff)) && Org.metaOf(org, id).confirm) return askFirst(c, name);
+  if (name === "run") runScript(id);
+  else if (name === "stop") stopScript(id);
+  else if (name === "flip") flip(c);
+}
+
+function select(id) {
+  if (!id || selected === id) return;
+  selected = id; live = null; saveUi(); render(); poll();
+}
+
 listEl.addEventListener("click", (e) => {
+  const sec = e.target.closest(".sec");
+  if (sec) { toggleSection(sec.dataset.section); return; }
   const btn = e.target.closest("[data-act]");
   if (btn) {
-    // A click is the one moment Umbra may ask whether this widget can notify; it answers at once once you've decided.
-    if (String(opts().notify || "fail") !== "never" && typeof umbra.requestNotifications === "function")
-      umbra.requestNotifications().catch(() => {});
-    if (btn.dataset.act === "run") runScript(btn.dataset.cmd);
-    else if (btn.dataset.act === "stop") stopScript(btn.dataset.cmd);
-    else if (btn.dataset.act === "flip") { const c = commands.find((x) => x.id === btn.dataset.cmd); if (c) flip(c); }
+    const name = btn.dataset.act, id = btn.dataset.cmd;
+    if (name === "no") cancelConfirm();
+    else if (name === "yes") {
+      // A double-click on Run would otherwise land on "Run it" at once.
+      if (!confirming || confirming.id !== id || Date.now() - confirming.at < CONFIRM_GUARD_MS) return;
+      const what = confirming.act;
+      confirming = null; clearTimeout(confirmTimer);
+      act(what, id, true);
+    } else if (name) act(name, id);
     return;
   }
   const row = e.target.closest(".row");
-  if (row) { selected = row.dataset.id; live = null; saveUi(); render(); poll(); }
+  if (row) select(row.dataset.id);
+});
+
+// ---------- sections ----------
+
+function toggleSection(key) {
+  setOrg(Org.setCollapsed(org, key, !Org.isCollapsed(org, key)));
+}
+listEl.addEventListener("keydown", (e) => {
+  const sec = e.target.closest?.(".sec");
+  if (sec && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggleSection(sec.dataset.section); }
+});
+
+// ---------- search ----------
+
+const qEl = $("q");
+qEl.addEventListener("input", () => { filter = qEl.value; render(); });
+qEl.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { e.stopPropagation(); qEl.value = ""; filter = ""; qEl.blur(); render(); }
+  else if (e.key === "ArrowDown" || e.key === "Enter") {
+    // Into the results: the first match is selected (Enter twice runs it, through the usual button).
+    const first = sections.flatMap((s) => s.items)[0];
+    if (first) { e.preventDefault(); select(first.id); listEl.querySelector(".row.sel .go, .row.sel .switch")?.focus(); }
+  }
+});
+
+// ---------- right-click menu ----------
+// Right-click a row: run, pin, ask before running, a colour, a group. Right-click a group's header: rename, colour,
+// move, collapse, delete. Elsewhere (and with Shift, and while editing the layout) Umbra's own menu appears.
+
+const ctxEl = $("ctx"), srEl = document.querySelector(".sr");
+let ctxFor = null; // { kind: "row" | "sec", id }
+
+const ICON_TICK = '<svg class="tick" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.6-5.2"/></svg>';
+const opt = (act, text, { sel = false, cls = "", data = "" } = {}) =>
+  `<div class="opt${sel ? " sel" : ""}${cls ? ` ${cls}` : ""}" role="menuitem" tabindex="-1" data-ctx="${act}"${data}><span>${text}</span>${sel !== null ? ICON_TICK : ""}</div>`;
+const swatches = (current) => `<div class="colors" role="group" aria-label="Colour">${[["", "No colour"], ...Org.COLORS].map(([c, name]) =>
+  `<button type="button" class="swatch ${c ? `tint-${c}` : "none"}${current === c ? " on" : ""}" data-color="${c}" title="${name}" aria-label="${name}" aria-pressed="${current === c}"></button>`).join("")}</div>`;
+const SEP = '<div class="sep"></div>';
+
+function rowMenu(c) {
+  const m = Org.metaOf(org, c.id);
+  let main;
+  if (isSwitch(c)) main = opt("flip", switchState(c).on ? "Turn off" : "Turn on", { sel: null });
+  else {
+    const b = button(c);
+    main = b.act ? opt(b.act, b.label, { sel: null }) : "";
+  }
+  const groups = [["", "No group"], ...org.groups.map((g) => [g.id, g.name])];
+  return [
+    main,
+    opt("pin", m.pinned ? "Unpin" : "Pin to top", { sel: null }),
+    opt("confirm", "Ask before running", { sel: !!m.confirm }),
+    SEP, swatches(m.color || ""), SEP,
+    '<div class="menu-label">Group</div>',
+    `<div class="menu-groups">${groups.map(([id, name]) => opt("group", esc(name), { sel: (m.group || "") === id, data: ` data-group="${esc(id)}"` })).join("")}</div>`,
+    `<input class="menu-input" data-input="new-group" type="text" maxlength="${Org.NAME_MAX}" placeholder="New group…" aria-label="New group name" spellcheck="false" autocomplete="off">`,
+  ].join("");
+}
+
+function sectionMenu(key) {
+  const g = org.groups.find((x) => x.id === key);
+  const others = sections.filter((s) => !s.headless && s.key !== key);
+  const allOthersClosed = others.length > 0 && others.every((s) => Org.isCollapsed(org, s.key));
+  const fold = others.length ? (allOthersClosed ? opt("expandAll", "Expand all", { sel: null }) : opt("collapseOthers", "Collapse the others", { sel: null })) : "";
+  if (!g) return fold || opt("collapse", Org.isCollapsed(org, key) ? "Expand" : "Collapse", { sel: null });
+  const i = org.groups.indexOf(g);
+  return [
+    `<input class="menu-input" data-input="rename" type="text" maxlength="${Org.NAME_MAX}" value="${esc(g.name)}" aria-label="Group name" spellcheck="false" autocomplete="off">`,
+    swatches(g.color || ""), SEP,
+    i > 0 ? opt("up", "Move up", { sel: null }) : "",
+    i < org.groups.length - 1 ? opt("down", "Move down", { sel: null }) : "",
+    fold, SEP,
+    opt("deleteGroup", "Delete group (keeps its scripts)", { sel: null, cls: "danger" }),
+  ].join("");
+}
+
+function openCtx(kind, id, x, y) {
+  ctxFor = { kind, id };
+  ctxEl.innerHTML = kind === "row" ? rowMenu(commands.find((c) => c.id === id)) : sectionMenu(id);
+  ctxEl.hidden = false;
+  const box = srEl.getBoundingClientRect();
+  const w = ctxEl.offsetWidth, h = ctxEl.offsetHeight;
+  ctxEl.style.left = `${Math.max(6, Math.min(box.width - w - 6, x - box.left))}px`;
+  ctxEl.style.top = `${Math.max(6, Math.min(box.height - h - 6, y - box.top))}px`;
+  const rename = ctxEl.querySelector('[data-input="rename"]');
+  if (rename) { rename.focus(); rename.select(); } else ctxEl.querySelector(".opt")?.focus();
+}
+
+function closeCtx() {
+  if (ctxEl.hidden) return;
+  // A rename typed but not confirmed with Enter still counts when the menu closes.
+  const rename = ctxEl.querySelector('[data-input="rename"]');
+  const forSec = ctxFor;
+  ctxEl.hidden = true;
+  ctxFor = null;
+  if (rename && forSec && Org.cleanName(rename.value)) setOrg(Org.updateGroup(org, forSec.id, { name: rename.value }));
+}
+
+function ctxAction(name, el) {
+  const f = ctxFor;
+  if (!f) return;
+  if (f.kind === "row") {
+    const id = f.id, m = Org.metaOf(org, id);
+    if (name === "run" || name === "stop" || name === "flip") { closeCtx(); select(id); act(name, id, true); }
+    else if (name === "pin") { closeCtx(); setOrg(Org.setMeta(org, id, { pinned: !m.pinned })); }
+    else if (name === "confirm") { closeCtx(); setOrg(Org.setMeta(org, id, { confirm: !m.confirm })); }
+    else if (name === "group") { closeCtx(); setOrg(Org.setMeta(org, id, { group: el.dataset.group || undefined, pinned: undefined })); }
+    return;
+  }
+  const key = f.id;
+  closeCtx();
+  if (name === "up" || name === "down") setOrg(Org.moveGroup(org, key, name === "up" ? -1 : 1));
+  else if (name === "deleteGroup") setOrg(Org.deleteGroup(org, key));
+  else if (name === "collapse") toggleSection(key);
+  else if (name === "collapseOthers" || name === "expandAll") {
+    let next = org;
+    for (const s of sections) if (!s.headless && s.key !== key) next = Org.setCollapsed(next, s.key, name === "collapseOthers");
+    if (name === "collapseOthers") next = Org.setCollapsed(next, key, false);
+    setOrg(next);
+  }
+}
+
+ctxEl.addEventListener("click", (e) => {
+  const sw = e.target.closest("[data-color]");
+  if (sw && ctxFor) {
+    const f = ctxFor, c = sw.dataset.color || undefined;
+    closeCtx();
+    setOrg(f.kind === "row" ? Org.setMeta(org, f.id, { color: c }) : Org.updateGroup(org, f.id, { color: c || "" }));
+    return;
+  }
+  const el = e.target.closest("[data-ctx]");
+  if (el) ctxAction(el.dataset.ctx, el);
+});
+
+ctxEl.addEventListener("keydown", (e) => {
+  const input = e.target.closest?.(".menu-input");
+  if (e.key === "Escape") {
+    e.preventDefault(); e.stopPropagation();
+    if (input?.dataset.input === "rename") input.value = ""; // Esc drops the rename
+    closeCtx();
+    return;
+  }
+  if (input && e.key === "Enter") {
+    e.preventDefault();
+    const f = ctxFor;
+    if (input.dataset.input === "rename") { closeCtx(); return; } // closeCtx saves it
+    const r = Org.addGroup(org, input.value);
+    if (!r || !f) return;
+    closeCtx();
+    setOrg(Org.setMeta(r.org, f.id, { group: r.id, pinned: undefined }));
+    return;
+  }
+  if (input) return;
+  const items = [...ctxEl.querySelectorAll(".opt")];
+  const i = items.indexOf(document.activeElement);
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+  } else if ((e.key === "Enter" || e.key === " ") && i >= 0) {
+    e.preventDefault();
+    ctxAction(items[i].dataset.ctx, items[i]);
+  }
+});
+
+listEl.addEventListener("contextmenu", (e) => {
+  if (umbra.settings?.editMode) return; // while editing the layout, Umbra's own menu
+  const row = e.target.closest(".row"), sec = e.target.closest(".sec");
+  if (!row && !sec) return; // elsewhere the host's own menu appears
+  e.preventDefault();
+  endSort(false);
+  cancelConfirm();
+  if (row) { select(row.dataset.id); openCtx("row", row.dataset.id, e.clientX, e.clientY); }
+  else openCtx("sec", sec.dataset.section, e.clientX, e.clientY);
+});
+document.addEventListener("pointerdown", (e) => { if (!ctxEl.hidden && !ctxEl.contains(e.target)) closeCtx(); }, true);
+addEventListener("blur", closeCtx);
+// Scrolling the list by hand closes it (not "scroll": redrawing the list scrolls it too).
+listEl.addEventListener("wheel", closeCtx, { passive: true });
+
+// ---------- drag to reorder ----------
+// Press a row and move it: it lifts and the others make room. Dropped under another section's header, it moves to
+// that group (into Pinned pins it). Section headers are drop points too, so a script can go at the end of a section.
+
+let sorting = null;          // { id, el, y0, y, pointerId, live, grab, frame }
+let renderPending = false;
+let justSorted = false;
+const motion = () => document.documentElement.dataset.motion !== "off";
+const slotsOf = (el) => [...listEl.children].filter((x) => x !== el && (x.classList.contains("row") || x.classList.contains("sec")));
+
+listEl.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || sorting || umbra.settings?.editMode || !ctxEl.hidden) return;
+  const row = e.target.closest(".row");
+  if (!row || e.target.closest("button")) return;
+  sorting = { id: row.dataset.id, el: row, y0: e.clientY, y: e.clientY, pointerId: e.pointerId, live: false, grab: 0, frame: 0 };
+});
+
+/** Keep the lifted row under the pointer, moving it among the rows and headers once it passes their middle. */
+function follow() {
+  const { el, y } = sorting;
+  const slots = slotsOf(el);
+  if (slots.length) {
+    let next = slots.find((r) => { const b = r.getBoundingClientRect(); return y < b.top + b.height / 2; }) || null;
+    // Never above the first header: a row belongs to a section.
+    if (next === slots[0] && next.classList.contains("sec")) next = slots[1] || null;
+    const moved = next ? el.nextElementSibling !== next : listEl.lastElementChild !== el;
+    if (moved) {
+      const before = new Map(slots.map((r) => [r, r.getBoundingClientRect().top]));
+      if (next) next.before(el); else listEl.append(el);
+      if (motion()) for (const [r, top] of before) {
+        const d = top - r.getBoundingClientRect().top;
+        if (!d) continue;
+        r.style.transition = "none";
+        r.style.transform = `translateY(${d}px)`;
+        requestAnimationFrame(() => { r.style.transition = ""; r.style.transform = ""; });
+      }
+    }
+  }
+  el.style.transform = "";
+  const natural = el.getBoundingClientRect().top;
+  const all = [...listEl.children];
+  const lo = all[0].getBoundingClientRect().top - 6;
+  const hi = all[all.length - 1].getBoundingClientRect().bottom - el.offsetHeight + 6;
+  el.style.transform = `translateY(${Math.max(lo, Math.min(hi, y - sorting.grab)) - natural}px)`;
+}
+
+/** Near the top or bottom edge of the list, scroll it while a row is lifted. */
+function autoScroll() {
+  if (!sorting || !sorting.live) return;
+  const box = listEl.getBoundingClientRect(), edge = 28;
+  const over = sorting.y < box.top + edge ? sorting.y - (box.top + edge) : sorting.y > box.bottom - edge ? sorting.y - (box.bottom - edge) : 0;
+  if (over) {
+    const top = listEl.scrollTop;
+    listEl.scrollTop += Math.max(-12, Math.min(12, over / 2));
+    if (listEl.scrollTop !== top) follow();
+  }
+  sorting.frame = requestAnimationFrame(autoScroll);
+}
+
+addEventListener("pointermove", (e) => {
+  if (!sorting || e.pointerId !== sorting.pointerId) return;
+  if (!(e.buttons & 1)) { endSort(false); return; }
+  sorting.y = e.clientY;
+  if (!sorting.live) {
+    if (Math.abs(e.clientY - sorting.y0) < 5) return;
+    sorting.live = true;
+    sorting.grab = sorting.y0 - sorting.el.getBoundingClientRect().top;
+    sorting.el.classList.add("lifted");
+    listEl.classList.add("sorting");
+    try { listEl.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+    sorting.frame = requestAnimationFrame(autoScroll);
+  }
+  follow();
+});
+addEventListener("pointerup", (e) => { if (sorting && e.pointerId === sorting.pointerId) endSort(true); });
+addEventListener("pointercancel", () => endSort(false));
+addEventListener("blur", () => endSort(false));
+listEl.addEventListener("pointerleave", () => { if (sorting && !sorting.live) endSort(false); });
+
+function endSort(drop) {
+  if (!sorting) return;
+  const s = sorting;
+  sorting = null;
+  cancelAnimationFrame(s.frame);
+  if (!s.live) { if (renderPending) { renderPending = false; render(); } return; }
+  listEl.classList.remove("sorting");
+  s.el.classList.remove("lifted");
+  for (const r of listEl.querySelectorAll(".row, .sec")) { r.style.transition = ""; r.style.transform = ""; }
+  justSorted = true;
+  setTimeout(() => { justSorted = false; }, 0);
+  renderPending = false;
+  if (drop) {
+    // Each drawn row with the section whose header is above it now.
+    const visible = [];
+    let section = Org.NONE;
+    for (const el of listEl.children) {
+      if (el.classList.contains("sec")) section = el.dataset.section;
+      else if (el.classList.contains("row")) visible.push({ id: el.dataset.id, section });
+    }
+    org = Org.applyDrop(org, rowCommands().map((c) => c.id), visible, s.id);
+    saveOrg();
+  }
+  render();
+}
+// The click that follows the release of a drag isn't one.
+listEl.addEventListener("click", (e) => { if (justSorted) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+
+// ---------- keyboard ----------
+// Only while the widget has keyboard focus (click it first); Umbra widgets never take it on their own.
+// Up/Down select, Alt+Up/Down move the script in its section, Enter runs it, / searches.
+
+const drawnIds = () => sections.flatMap((s) => s.items.map((c) => c.id));
+document.addEventListener("keydown", (e) => {
+  if (umbra.settings?.editMode || e.defaultPrevented) return; // the arrow keys move the widget while editing the layout
+  const typing = e.target.closest?.("input, textarea");
+  if (typing || !ctxEl.hidden) return;
+  if (e.key === "Escape") { cancelConfirm(); return; }
+  if (e.key === "/" && !qEl.hidden) { e.preventDefault(); qEl.focus(); qEl.select(); return; }
+  if (e.target.closest?.(".split, .log, .sec")) return;
+  if (e.key !== "ArrowUp" && e.key !== "ArrowDown" && e.key !== "Enter") return;
+  const ids = drawnIds();
+  if (!ids.length) return;
+  if (e.key === "Enter") {
+    if (e.target.closest?.("button")) return; // the button's own click
+    const c = commands.find((x) => x.id === selected);
+    if (c && ids.includes(c.id)) { e.preventDefault(); act(isSwitch(c) ? "flip" : button(c).act || "", c.id); }
+    return;
+  }
+  e.preventDefault();
+  const step = e.key === "ArrowDown" ? 1 : -1;
+  if (e.altKey) {
+    const sec = sections.find((s) => s.items.some((c) => c.id === selected));
+    if (sec) setOrg(Org.moveWithin(org, rowCommands().map((c) => c.id), sec.items.map((c) => c.id), selected, step));
+  } else {
+    const i = ids.indexOf(selected);
+    select(ids[Math.max(0, Math.min(ids.length - 1, i < 0 ? (step > 0 ? 0 : ids.length - 1) : i + step))]);
+  }
+  listEl.querySelector(".row.sel")?.scrollIntoView({ block: "nearest" });
 });
 
 copyBtn.innerHTML = ICON_COPY;
@@ -742,6 +1165,7 @@ setInterval(tick, 1000);
 (async () => {
   await umbra.ready;
   await Promise.all([loadCommands(), loadState()]);
+  pruneOrg();
   if (!selected || !commands.some((c) => c.id === selected && !isCheck(c))) selected = commands.find((c) => !isCheck(c))?.id ?? null;
   render();
   setupAuto();
@@ -764,6 +1188,7 @@ setInterval(tick, 1000);
   // A script added, edited or deleted in Settings, or one that keeps running started or stopped, shows up at once.
   if (umbra.onCommandsChange) umbra.onCommandsChange(async () => {
     await loadCommands();
+    pruneOrg();
     if (!commands.some((c) => c.id === selected && !isCheck(c))) { selected = commands.find((c) => !isCheck(c))?.id ?? null; saveUi(); }
     if (live && !running.has(live.id) && !services.get(live.id)?.running) live = null;
     render(); setupAuto(); setupChecks();
