@@ -76,7 +76,7 @@ Missing one? [Build it](CONTRIBUTING.md) in an afternoon, or let an agent [write
 
 ## Linux (preview)
 
-Umbra for Linux is new and still being finished ([#172](https://github.com/AmineChr54/umbra/issues/172)). Widgets, Settings, Browse, edit mode, the tray, notifications, media, local commands, hotkeys and `umbractl` work. There is no Flatpak yet ([#196](https://github.com/AmineChr54/umbra/issues/196)), and a few Windows features are missing (see [Differences from Windows](#differences-from-windows)).
+Umbra for Linux is new and still being finished ([#172](https://github.com/AmineChr54/umbra/issues/172)). Widgets, Settings, Browse, edit mode, the tray, notifications, media, local commands, hotkeys, the webcam timelapse and `umbractl` work. It comes as a tarball or a Flatpak, and a few Windows features are missing (see [Differences from Windows](#differences-from-windows)).
 
 **Desktops:** KDE Plasma 6 and GNOME 46 or newer, on Wayland or X11, plus other X11 desktops and layer-shell compositors (Sway, Hyprland). **Systems:** anything with GTK 4 and WebKitGTK 6.0, such as Ubuntu 24.04 or newer, Fedora 41 or newer and Arch; x64 or arm64. .NET is bundled.
 
@@ -103,6 +103,15 @@ Umbra for Linux is new and still being finished ([#172](https://github.com/Amine
    It puts the app in `~/.local/opt/umbra`, `umbra` and `umbractl` in `~/.local/bin`, and Umbra in your app menu.
 4. Open **Umbra** from the app menu (or run `umbra`), then go to **Browse** to add widgets. **Start on login** is in Settings > General.
 
+**Or as a Flatpak** (one file, the GNOME runtime from Flathub): download `umbra-<version>-linux-x64.flatpak` from [Releases](https://github.com/AmineChr54/umbra/releases), or [build it](#build-on-linux), then
+
+```bash
+flatpak install --user umbra-<version>-linux-x64.flatpak
+flatpak run io.github.aminechr54.Umbra
+```
+
+Flatpak keeps it up to date (`flatpak update`). Under Flatpak, widget commands are off, GNOME pins widgets through XWayland (the GNOME extension can't check a sandboxed app), and `umbractl` runs inside it: `flatpak run --command=umbractl io.github.aminechr54.Umbra status`.
+
 To update, unpack the new tarball and run `./install.sh` again. `./install.sh --uninstall` removes the app and keeps your data. Your settings, widgets and `umbra.log` are in `~/.local/share/umbra` (`UMBRA_DATA_DIR` overrides it), the web cache in `~/.cache/umbra`.
 
 **GNOME on Wayland:** without help, GNOME doesn't let an app pin windows to the desktop, so Umbra pins its widgets through XWayland. The small Umbra GNOME Shell extension pins them natively: below every window, above the desktop icons, on all workspaces, and out of Alt+Tab and the overview. It is never installed or turned on without you. Either click **Install** on the hint Settings shows once, or:
@@ -120,6 +129,7 @@ Needs the .NET 10 SDK, `gcc`, `pkg-config` and `libwebkitgtk-6.0-dev` (the sandb
 
 ```bash
 linux/package.sh x64                 # -> dist/umbra-<ver>-linux-x64.tar.gz, then install it as above
+linux/flatpak/build.sh --install     # -> dist/umbra-<ver>-linux-x64.flatpak (needs flatpak-builder; installs it for you)
 dotnet build Umbra.Linux.slnf        # development build
 TMPDIR=$(mktemp -d /tmp/umbra.XXXX) UMBRA_DATA_DIR=$(mktemp -d) dotnet run --project src/Umbra.Linux   # run from source next to an installed Umbra
 ```
@@ -131,10 +141,12 @@ TMPDIR=$(mktemp -d /tmp/umbra.XXXX) UMBRA_DATA_DIR=$(mktemp -d) dotnet run --pro
 - **Updates only notify.** Settings > About and the tray say when a new version is out and open the release page. Umbra never downloads or installs anything; run the new `install.sh` yourself.
 - **Media:** `umbra.media` reads MPRIS players. Album art shows only when the player gives a local `file://` image; players that only offer an `https://` art URL (such as Spotify) show none.
 - **Notifications** go through your desktop's notification service, with the same permission, buttons and rate limit.
-- **Widget commands** work as on Windows (same approvals and limits). Script Runner is Windows only: Browse marks it "Windows only" and offers no install. A future Flatpak will refuse widget commands until they are reviewed there.
+- **Widget commands** work as on Windows (same approvals and limits). Script Runner is Windows only: Browse marks it "Windows only" and offers no install. The Flatpak refuses widget commands until they are reviewed there.
 - **Peek and hiding widgets during fullscreen apps** work on X11 and XWayland only; under a native Wayland backend (KDE layer-shell, the GNOME extension) they aren't available. Under XWayland, fullscreen detection sees X11 apps only.
 - **GPU readings** come from AMD (amdgpu) and NVIDIA (proprietary driver) GPUs; on Intel and nouveau the GPU values are empty.
-- **Not on Linux yet:** the webcam timelapse (Pomodoro) and Run as administrator. Interface text uses the bundled Inter font where Segoe UI is missing.
+- **Webcam timelapse** (Pomodoro) uses your desktop's camera portal, so the desktop may ask for the camera too and shows its own in-use indicator, plus the red dot on the widget. It needs GStreamer's x264 encoder (Ubuntu: `gstreamer1.0-plugins-ugly`); without it Pomodoro hides the Timelapse switch.
+- **GNOME 46 to 48** (Ubuntu 24.04): with the GNOME extension the widgets stay normal windows kept at the bottom, so Umbra shows as a running app in the dock; GNOME 49+ makes them desktop windows.
+- **Not on Linux yet:** Run as administrator. Interface text uses the bundled Inter font where Segoe UI is missing.
 
 To help, see "Working on the Linux port" in [CONTRIBUTING.md](CONTRIBUTING.md).
 
