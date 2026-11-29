@@ -63,10 +63,6 @@ sealed class UpdateService : IDisposable, IUpdater
     public static string CurrentVersion => AppInfo.Version;
 
     /// <summary>
-    /// Queries GitHub. An automatic check does nothing when the user turned update checks off. Only the host's own timers
-    /// pass <paramref name="download"/>: a control command can check but never makes Umbra fetch or run an installer.
-    /// </summary>
-    /// <summary>
     /// The automatic check, when one is due (<see cref="Updates.CheckDue"/>): from the timers, and after the PC wakes, is
     /// unlocked or gets its network back. Nobody has to press "Check for updates" for an update to show.
     /// </summary>
@@ -77,6 +73,11 @@ sealed class UpdateService : IDisposable, IUpdater
         await CheckAsync(manual: false, download: true);
     }
 
+    /// <summary>
+    /// Queries GitHub and the widget catalog. An automatic check does nothing when the user turned update checks off. Only
+    /// the host's own timers pass <paramref name="download"/>: a control command can check but never makes Umbra fetch or
+    /// run an installer.
+    /// </summary>
     public async Task CheckAsync(bool manual, bool download = false)
     {
         if (!manual && !_app.Settings.General.CheckForUpdates) return;
@@ -114,8 +115,7 @@ sealed class UpdateService : IDisposable, IUpdater
         if (_app.Settings.General.CheckForUpdates && !await _app.CheckWidgetUpdatesAsync()) ok = false;
         if (ok) { _lastOkUtc = DateTime.UtcNow; _failures = 0; }
         else { _lastFailUtc = DateTime.UtcNow; _failures++; }
-        _app.UpdatesChanged(); // tray item and badge, Settings' button
-        _app.SettingsChangedElsewhere();
+        _app.SettingsChangedElsewhere(); // Settings' button, the tray item and its badge
         if (download && Available is not null && !AppPaths.IsPortable) await DownloadQuietlyAsync();
     }
 

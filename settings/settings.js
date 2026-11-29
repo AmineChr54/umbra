@@ -405,7 +405,6 @@ function renderUpdate() {
   renderWhatsNew();
 }
 
-
 // Release notes are untrusted text from GitHub: build DOM nodes with textContent only, never innerHTML. Only https
 // links become clickable, and the host opens them in the browser.
 const NOTE_LINK = /\[([^\]\n]{1,200})\]\((https:\/\/[^\s)]{1,500})\)|(https:\/\/[^\s<>()\[\]]{1,500})/g;

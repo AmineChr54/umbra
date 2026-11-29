@@ -737,7 +737,9 @@ sealed class App : ApplicationContext, IUmbraHost
                 try
                 {
                     var r = await UpdateEverythingAsync(p => PackageInstall.ConfirmNewAccess(null, p));
-                    if (Updater.Available is null || AppPaths.IsPortable) ShowTrayMessage(UpdateResultText(r), r.Failed.Count == 0 ? ToolTipIcon.Info : ToolTipIcon.Warning);
+                    // Nothing to say when only the app was updated (Umbra restarts) or a portable copy opened the release page.
+                    if (r.Updated.Count + r.Failed.Count > 0 || Updater.Available is null)
+                        ShowTrayMessage(UpdateResultText(r), r.Failed.Count == 0 ? ToolTipIcon.Info : ToolTipIcon.Warning);
                 }
                 catch (Exception ex)
                 {
@@ -1091,13 +1093,6 @@ sealed class App : ApplicationContext, IUmbraHost
         catch (Exception ex) { Log.Write($"Widget update check failed: {ex.Message}"); return false; }
     }
 
-    /// <summary>An update check finished: the tray item, its badge and Settings' button follow.</summary>
-    public void UpdatesChanged()
-    {
-        BuildTrayMenu();
-        UpdateTrayStatus();
-    }
-
     /// <summary>"Updated 3 widgets", "Updated 2 widgets; Notes skipped: its new access wasn't allowed", "Everything is up to date".</summary>
     public static string UpdateResultText(UpdateAllResult r)
     {
@@ -1157,7 +1152,10 @@ sealed class App : ApplicationContext, IUmbraHost
             UpdateTrayStatus();
             SettingsChangedElsewhere();
         }
-        if (Updater.Available is { } rel)
+        // A widget update that failed (not one the user skipped) would be lost behind the restart: the app update then
+        // waits, the result says what failed, and the button still offers the app update for the next click.
+        var failedHard = result.Failed.Any(f => !f.Error.StartsWith("skipped", StringComparison.Ordinal));
+        if (Updater.Available is { } rel && !failedHard)
         {
             if (AppPaths.IsPortable) WebHost.OpenExternal(rel.PageUrl);
             else await Updater.InstallAsync(); // restarts Umbra
