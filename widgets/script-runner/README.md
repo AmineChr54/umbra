@@ -131,11 +131,31 @@ Notes:
 - Live output, Stop and scripts that keep running need Umbra 1.12 or later; on an older Umbra the widget works as before.
 - Run as administrator needs an Umbra that has the switch in Settings; without it the widget works as before.
 
+## Run scripts on a schedule
+
+Right-click a script > **Schedule…**:
+
+- **Every** N minutes (1-1440) after its last run, or **At** a time of day on the weekdays you pick (all of them = every day).
+- **Also when the widget starts** (after you sign in, or when you turn the widget on), on its own or with either of the above.
+
+Each script has its own schedule; the row shows a small clock with the next run (hover it for the whole schedule). A run
+the PC slept through happens once when it is back, never several times. Scheduled runs don't ask first, even for a script
+marked *Ask before running*. A script that keeps running has *Start automatically* in Settings instead, and one that runs as
+administrator only ever runs on a click. While any script has a schedule, the widget keeps running when it is hidden.
+
+## Reading the results
+
+- Terminal colours (from npm, pytest, git, winget...) show as colours in the output; Copy copies the plain text.
+- Each script that finishes shows its last runs as small bars next to Run: green finished fine, red failed, grey
+  stopped; taller took longer. A run that took over twice its usual time (and over 5 s) says *slower than usual*.
+- The notification for a script (see **Notify me**) has **Run again** (not for one that runs as administrator) and
+  **Show output** buttons.
+
 ## Options
 
-Automatic runs: set **Script to run automatically** to a script's name and **Run it every (minutes)**; optionally **run it
-when the widget starts**. A script that keeps running uses its own *Start automatically* switch instead. **Show the last
-output line big** turns the last stdout line into a headline for one-number dashboards.
+**Script to run automatically**, **Run it every (minutes)** and **Also run it when the widget starts** are the older way to
+schedule one script; they keep working until you give that script its own schedule (or set it to *Only when I run it*).
+**Show the last output line big** turns the last stdout line into a headline for one-number dashboards.
 
 ## For widget authors
 

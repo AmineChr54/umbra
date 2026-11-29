@@ -185,3 +185,63 @@ body.resizing, body.resizing * { cursor: row-resize !important; user-select: non
   .row[class*="tint-"], .row[class*="edge-"] { border: 1px solid CanvasText; }
   .swatch, .sec-color { forced-color-adjust: none; }
 }
+
+/* ---------- terminal colours in the output (ansi.js); black text stays readable on the black widget ---------- */
+
+.log .a-f0 { color: #6e6e76; } .log .a-f8 { color: #8b8b93; }
+.log .a-f1 { color: #ff6b6b; } .log .a-f9 { color: #ff8f8f; }
+.log .a-f2 { color: #2fd58b; } .log .a-f10 { color: #5ef0a8; }
+.log .a-f3 { color: #f5d547; } .log .a-f11 { color: #ffe680; }
+.log .a-f4 { color: #5c9dff; } .log .a-f12 { color: #8ab8ff; }
+.log .a-f5 { color: #d68cf0; } .log .a-f13 { color: #e8b0ff; }
+.log .a-f6 { color: #3dd6e0; } .log .a-f14 { color: #7ae8ef; }
+.log .a-f7 { color: #d4d4d8; } .log .a-f15 { color: #ffffff; }
+.log [class*="a-b"] { border-radius: 2px; }
+.log .a-b0 { background: #1c1c20; } .log .a-b8 { background: #3a3a40; }
+.log .a-b1, .log .a-b9 { background: rgba(255,107,107,0.28); }
+.log .a-b2, .log .a-b10 { background: rgba(47,213,139,0.26); }
+.log .a-b3, .log .a-b11 { background: rgba(245,213,71,0.26); }
+.log .a-b4, .log .a-b12 { background: rgba(92,157,255,0.28); }
+.log .a-b5, .log .a-b13 { background: rgba(214,140,240,0.28); }
+.log .a-b6, .log .a-b14 { background: rgba(61,214,224,0.26); }
+.log .a-b7, .log .a-b15 { background: rgba(255,255,255,0.22); }
+.log .a-bold { font-weight: 700; }
+.log .a-dim { opacity: 0.6; }
+.log .a-it { font-style: italic; }
+.log .a-ul { text-decoration: underline; text-underline-offset: 2px; }
+/* stderr stays red unless the program chose its own colours. */
+.log .err [class*="a-f"] { color: inherit; }
+
+/* ---------- the last runs as tiny bars (colour = how it ended, height = how long it took) ---------- */
+
+.strip { flex: none; display: inline-flex; align-items: flex-end; gap: 2px; height: 18px; padding: 0 2px; }
+.strip i { width: 3px; border-radius: 1px; background: var(--up); opacity: 0.85; }
+.strip i.fail { background: var(--down); }
+.strip i.warn { background: #ffb454; }
+.strip i.off { background: var(--text-3); }
+.strip .h1 { height: 3px; } .strip .h2 { height: 6px; } .strip .h3 { height: 9px; }
+.strip .h4 { height: 12px; } .strip .h5 { height: 15px; } .strip .h6 { height: 18px; }
+.row:not(:hover):not(.sel) .strip { opacity: 0.7; }
+
+/* ---------- scheduled scripts: a clock tag with the next run ---------- */
+
+.tag.sched { display: inline-flex; align-items: center; gap: 3px; color: var(--accent-strong); background: var(--accent-soft); }
+.tag.sched svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+
+/* ---------- the schedule form in the menu ---------- */
+
+.opt kbd { flex: none; max-width: 110px; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; font-size: 11px; color: var(--text-3); }
+.opt .tick + kbd, .opt kbd + .tick { margin-left: 6px; }
+.opt[data-ctx="skind"] > span { flex: none; }
+.opt[data-ctx="skind"] .unit { margin-right: auto; font-size: 12px; color: var(--text-2); }
+.mini { width: 64px; height: 24px; margin: -4px 6px -4px 0; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-1); color: var(--text); font: inherit; font-size: 12px; outline: none; color-scheme: dark; }
+.mini[type="time"] { width: 86px; margin-right: auto; }
+.mini:focus { border-color: var(--accent); }
+.days { display: flex; justify-content: space-between; gap: 2px; padding: 2px 6px 6px; }
+.days[hidden] { display: none; }
+.day { width: 26px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: var(--surface-3); color: var(--text-2); font: inherit; font-size: 10.5px; font-weight: 600; cursor: pointer; }
+.day.on { background: var(--accent); color: #000; }
+.day:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.menu-btns { display: flex; justify-content: flex-end; gap: 6px; padding: 4px 4px 2px; }
+.plain { height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: none; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
+.plain:hover { background: var(--surface-3); color: var(--text); }

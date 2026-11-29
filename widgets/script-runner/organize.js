@@ -1,9 +1,11 @@
 // Script Runner: how the scripts are organised (colours, groups, pinned, manual order). Pure functions, no DOM, so
 // tests/widgets/script-runner.test.mjs can run them under Node. Saved in umbra.store as "org":
-//   { meta: { [scriptId]: { color, group, pinned, confirm } }, groups: [{ id, name, color }], order: [scriptId], collapsed: [sectionKey] }
+//   { meta: { [scriptId]: { color, group, pinned, confirm, schedule } }, groups: [{ id, name, color }], order: [scriptId], collapsed: [sectionKey] }
 // Script ids come from umbra.commands() and stay the same when the user edits a script in Settings.
 (function (root) {
   "use strict";
+  // schedule.js loads before this file in the widget; under Node it is required.
+  const Sched = typeof module !== "undefined" && module.exports ? require("./schedule.js") : root.Schedule;
 
   /** Row tints, stored by name so the palette can change without touching saved data (same set as the todo widget). */
   const COLORS = [["red", "Red"], ["orange", "Orange"], ["yellow", "Yellow"], ["green", "Green"], ["blue", "Blue"], ["purple", "Purple"]];
@@ -38,6 +40,9 @@
       if (typeof m.group === "string" && seen.has(m.group)) out.group = m.group;
       if (m.pinned === true) out.pinned = true;
       if (m.confirm === true) out.confirm = true;
+      const sched = Sched.normalize(m.schedule);
+      if (sched) out.schedule = sched;
+      else if (m.noAuto === true) out.noAuto = true; // scheduled off, also for the script the older options name
       if (Object.keys(out).length) meta[id] = out;
     }
     const order = [...new Set((Array.isArray(src.order) ? src.order : []).filter((x) => typeof x === "string"))];

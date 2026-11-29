@@ -135,3 +135,95 @@ test("setMeta drops empty fields", () => {
   org = O.setMeta(org, "a", { color: "", pinned: false });
   assert.deepEqual(org.meta, {});
 });
+
+// ---------- ansi.js ----------
+const A = createRequire(import.meta.url)("../../widgets/script-runner/ansi.js");
+const E = "\x1b";
+
+test("ansi: strip removes every escape sequence, also one cut off at the end", () => {
+  assert.equal(A.strip(`${E}[32mok${E}[0m done`), "ok done");
+  const ST = `${E}\\`; // the OSC terminator: ESC + backslash
+  assert.equal(A.strip(`${E}]0;title${ST}x${E}]8;;https://a.b${ST}link${E}]8;;${ST}`), "xlink");
+  assert.equal(A.strip(`${E}]0;bell\x07y`), "y");
+  assert.equal(A.strip(`a${E}[2K${E}[1Gb${E}(Bc`), "abc");
+  assert.equal(A.strip(`cut ${E}[3`), "cut ");
+  assert.equal(A.strip(`cut ${E}`), "cut ");
+  assert.equal(A.strip(`cut ${E}]0;tit`), "cut ");
+  assert.equal(A.strip("plain [32m"), "plain [32m");
+  assert.equal(A.has("x"), false);
+});
+
+test("ansi: lines carry colours across line breaks until reset", () => {
+  const l = A.lines(`a ${E}[1;31mred\r\nstill${E}[0m plain\n${E}[92mbright${E}[39m`);
+  assert.deepEqual(l, [
+    [{ text: "a ", cls: "" }, { text: "red", cls: "a-f1 a-bold" }],
+    [{ text: "still", cls: "a-f1 a-bold" }, { text: " plain", cls: "" }],
+    [{ text: "bright", cls: "a-f10" }],
+  ]);
+  assert.deepEqual(A.lines(""), [[]]);
+});
+
+test("ansi: 256 and true colours map to the 16, backgrounds and resets", () => {
+  assert.equal(A.from256(9), 9);
+  assert.equal(A.from256(196), 1); // pure red is nearest the basic red
+  assert.equal(A.from256(16), 0);  // black
+  assert.deepEqual(A.lines(`${E}[38;5;46mg${E}[48;2;0;0;0;4mu${E}[24;49;22mz`)[0],
+    [{ text: "g", cls: "a-f2" }, { text: "u", cls: "a-f2 a-b0 a-ul" }, { text: "z", cls: "a-f2" }]);
+  // "ESC[m" is a reset too.
+  assert.deepEqual(A.lines(`${E}[33my${E}[mn`)[0], [{ text: "y", cls: "a-f3" }, { text: "n", cls: "" }]);
+});
+
+// ---------- schedule.js ----------
+const S = createRequire(import.meta.url)("../../widgets/script-runner/schedule.js");
+const at = (d, h, m = 0) => new Date(2026, 10, d, h, m).getTime(); // November 2026; the 30th is a Monday
+
+test("schedule: normalize", () => {
+  assert.deepEqual(S.normalize({ every: 15, since: 5, junk: 1 }), { every: 15, since: 5 });
+  assert.equal(S.normalize({ every: 0 }), null);
+  assert.equal(S.normalize({ every: 1441 }), null);
+  assert.equal(S.normalize({ at: "24:00" }), null);
+  assert.deepEqual(S.normalize({ at: "07:05", days: [5, 1, 1, 9] }), { at: "07:05", days: [1, 5] });
+  assert.deepEqual(S.normalize({ at: "07:05", days: [0, 1, 2, 3, 4, 5, 6] }), { at: "07:05" });
+  assert.deepEqual(S.normalize({ onStart: true }), { onStart: true });
+  assert.equal(S.normalize({}), null);
+  assert.equal(S.normalize("every 5"), null);
+});
+
+test("schedule: every N minutes after the last run, or after it was set", () => {
+  const s = { every: 30, since: at(29, 10) };
+  assert.equal(S.nextDue(s, 0, at(29, 10, 5)), at(29, 10, 30));
+  assert.equal(S.nextDue(s, at(29, 10, 20), at(29, 10, 25)), at(29, 10, 50));
+  // Last run long before the schedule was set: not at once.
+  assert.equal(S.isDue(s, at(1, 8), at(29, 10, 1)), false);
+  // Asleep for hours: due once now.
+  assert.equal(S.isDue(s, at(29, 10, 20), at(29, 18)), true);
+});
+
+test("schedule: a time of day on chosen days", () => {
+  const weekdays = { at: "09:00", days: [1, 2, 3, 4, 5], since: at(28, 12) }; // set on Saturday noon
+  assert.equal(S.nextDue(weekdays, 0, at(28, 13)), at(30, 9)); // Monday
+  assert.equal(S.isDue(weekdays, 0, at(30, 8, 59)), false);
+  assert.equal(S.isDue(weekdays, 0, at(30, 9)), true);
+  // Ran Monday 09:00: next is Tuesday.
+  assert.equal(S.nextDue(weekdays, at(30, 9, 0) + 500, at(30, 12)), at(31, 9) /* Dec 1 */);
+  const daily = { at: "07:30", since: at(29, 8) };
+  assert.equal(S.nextDue(daily, 0, at(29, 9)), at(30, 7, 30));
+  // PC off for two days: one run when it's back, then the next morning.
+  assert.equal(S.isDue(daily, at(30, 7, 31), at(2 + 30, 10)), true);
+  assert.equal(S.nextDue({ onStart: true }, 0, at(29, 9)), null);
+});
+
+test("schedule: describe", () => {
+  assert.equal(S.describe({ every: 15 }), "Every 15 min");
+  assert.equal(S.describe({ every: 60 }), "Every hour");
+  assert.equal(S.describe({ every: 120, onStart: true }), "Every 2 h and at start");
+  assert.equal(S.describe({ at: "09:00" }), "Every day at 09:00");
+  assert.equal(S.describe({ at: "09:00", days: [1, 2, 3, 4, 5] }), "Weekdays at 09:00");
+  assert.equal(S.describe({ at: "09:00", days: [0, 3] }), "Wed, Sun at 09:00");
+  assert.equal(S.describe({ onStart: true }), "When the widget starts");
+});
+
+test("organize keeps a valid schedule and drops a broken one", () => {
+  const org = O.normalize({ meta: { a: { schedule: { every: 5 } }, b: { schedule: { every: -1 } } } });
+  assert.deepEqual(org.meta, { a: { schedule: { every: 5 } } });
+});

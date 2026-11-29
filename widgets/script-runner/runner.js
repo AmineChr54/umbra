@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const listEl = $("list"), logEl = $("log"), bigEl = $("big"), histEl = $("history"), copyBtn = $("copy"), clearBtn = $("clear");
 
 const MAX_KEEP = 6000;   // characters of each stream saved for the newest run
-const HISTORY = 10;      // runs remembered per script
+const HISTORY = 20;      // runs remembered per script (only the newest keeps its output)
 let commands = [];
 let results = {};            // id -> [newest run, ...older]; a run is { at, exitCode, ms, stdout, stderr, kind, note, truncated }
 let selected = null;
@@ -50,7 +50,8 @@ function trimLines(text, n, fromEnd = false) {
   if (lines.length <= n) return { text: lines.join("\n"), cut: 0 };
   return { text: (fromEnd ? lines.slice(-n) : lines.slice(0, n)).join("\n"), cut: lines.length - n };
 }
-const lastLine = (s) => (String(s || "").split(/\r?\n/).reverse().find((l) => l.trim()) || "").trim();
+/** The last non-empty line, without terminal colour codes. */
+const lastLine = (s) => (Ansi.strip(s).split(/\r?\n/).reverse().find((l) => l.trim()) || "").trim();
 
 const nameOf = (c) => c.title || c.id;
 const keeps = (c) => !!(c && c.keepsRunning);
@@ -245,7 +246,25 @@ function remember(id, entry) {
 function notify(c, text, failed) {
   const mode = String(opts().notify || "fail");
   if (mode === "never" || (mode === "fail" && !failed) || typeof umbra.notify !== "function") return;
-  umbra.notify({ title: nameOf(c), body: text, tag: `script-${c.id}` }).catch(() => { /* switched off, or rate limited */ });
+  // Buttons: run it again (never one that runs as administrator: that needs a click on the widget) and show its output.
+  const actions = [];
+  if (typeof umbra.onNotificationAction === "function") {
+    if (!admin(c)) actions.push({ id: "again", label: keeps(c) ? "Start again" : "Run again" });
+    actions.push({ id: "show", label: "Show output" });
+  }
+  umbra.notify({ title: nameOf(c), body: text, tag: toastTag(c), ...(actions.length ? { actions } : {}) }).catch(() => { /* switched off, or rate limited */ });
+}
+/** A toast's tag names its script (cut to Umbra's 64 characters); a button click finds the script by it. */
+const toastTag = (c) => `script-${c.id}`.slice(0, 64);
+
+function onToastButton({ id, tag }) {
+  const c = commands.find((x) => toastTag(x) === tag);
+  if (!c) return;
+  select(c.id);
+  if (id === "again" && !admin(c)) {
+    if (keeps(c)) { if (!services.get(c.id)?.running) startService(c); }
+    else runScript(c.id);
+  }
 }
 
 /** A script that keeps running went down on its own (not a Stop): say so. */
@@ -441,15 +460,55 @@ function updateKeepAlive() {
   umbra.keepAlive?.(!!autoTimer || running.size > 0);
 }
 
+const sessionStart = Date.now();
+/**
+ * The schedule a script runs on (schedule.js): its own (right-click > Schedule…), else the older options for the one
+ * script they name. Never for a script that keeps running (it has "Start automatically" in Settings) or one that runs
+ * as administrator (only ever on a click).
+ */
+function scheduleOf(c) {
+  if (!c || keeps(c) || admin(c) || isCheck(c)) return null;
+  const m = Org.metaOf(org, c.id);
+  if (m.schedule) return m.schedule;
+  if (m.noAuto || c.id !== autoId()) return null;
+  const every = Math.max(1, Math.min(1440, Math.round(Number(opts().everyMinutes) || 15)));
+  return Schedule.normalize({ every, onStart: !!opts().runOnStart, since: sessionStart });
+}
+
+/** Runs every script that is due now (a run the PC slept through happens once, when it's back). */
+function runDue() {
+  const now = Date.now();
+  for (const c of commands) {
+    const s = scheduleOf(c);
+    if (!s || running.has(c.id) || !canAuto(c.id)) continue;
+    if (Schedule.isDue(s, lastRun(c.id)?.at || 0, now)) runScript(c.id);
+  }
+}
+
+/** One check every 30 s while any script has a schedule with a time; the widget then stays awake when hidden. */
 function setupAuto() {
   clearInterval(autoTimer); autoTimer = null;
-  const id = autoId();
-  const c = commands.find((x) => x.id === id);
-  // A script that keeps running has its own "Start automatically" switch in Settings; one that runs as administrator only runs on a click.
-  if (!c || keeps(c) || admin(c)) { updateKeepAlive(); return; }
-  const mins = Math.max(1, Number(opts().everyMinutes) || 15);
-  autoTimer = setInterval(() => { if (canAuto(id)) runScript(id); }, mins * 60000);
+  if (commands.some((c) => { const s = scheduleOf(c); return s && (s.every || s.at); })) autoTimer = setInterval(runDue, 30000);
   updateKeepAlive();
+}
+
+/** When the widget starts: the scripts marked "also when the widget starts", then anything missed meanwhile. */
+function runAtStart() {
+  for (const c of commands) {
+    const s = scheduleOf(c);
+    if (s && s.onStart && !running.has(c.id) && canAuto(c.id)) runScript(c.id);
+  }
+  runDue();
+}
+
+/** "09:30", "Tue 09:30" or "due" for a row's clock tag. */
+function nextText(t) {
+  if (t === null) return "start";
+  if (t <= Date.now()) return "due";
+  const d = new Date(t), today = new Date();
+  const time = clock(t);
+  if (d.toDateString() === today.toDateString()) return time;
+  return `${Schedule.DAY_NAMES[d.getDay()]} ${time}`;
 }
 
 /**
@@ -490,14 +549,51 @@ function subtitle(c) {
   if (!r) return { text: c.description || "Never run", cls: "" };
   const when = ago(r.at);
   switch (r.kind) {
-    case "ok": return { text: `Exit 0 · ${fmtMs(r.ms)} · ${when}`, cls: "" };
-    case "fail": return { text: `Exit ${r.exitCode} · ${fmtMs(r.ms)} · ${when}`, cls: "bad" };
+    case "ok": return slower(c.id) ? { text: `Exit 0 · ${fmtMs(r.ms)}, slower than usual · ${when}`, cls: "warn" } : { text: `Exit 0 · ${fmtMs(r.ms)} · ${when}`, cls: "" };
+    case "fail": return { text: `Exit ${r.exitCode} · ${fmtMs(r.ms)}${slower(c.id) ? ", slower than usual" : ""} · ${when}`, cls: "bad" };
     case "timeout": return { text: `Timed out after ${fmtMs(r.ms)} · ${when}`, cls: "bad" };
     case "stopped": return { text: `Stopped after ${fmtMs(r.ms)} · ${when}`, cls: "" };
     case "cancelled": return { text: `Cancelled · ${when}`, cls: "" };
     case "warn": return { text: "Needs your approval", cls: "warn" };
     default: return { text: `Could not run · ${when}`, cls: "bad" };
   }
+}
+
+/** The newest run took over twice the usual (the median of its earlier good runs, at least 3) and over 5 s. */
+function slower(id) {
+  const [r, ...rest] = results[id] || [];
+  const prev = rest.filter((x) => x.kind === "ok" && x.ms > 0).map((x) => x.ms).sort((a, b) => a - b);
+  if (!r || prev.length < 3 || !(r.ms > 5000)) return false;
+  const mid = prev.length % 2 ? prev[(prev.length - 1) / 2] : (prev[prev.length / 2 - 1] + prev[prev.length / 2]) / 2;
+  return r.ms > 2 * mid;
+}
+
+const STRIP_RUNS = 10;
+/**
+ * The last runs as tiny bars, oldest on the left: the colour says how each ended, the height how long it took
+ * (in six steps, as classes: no inline styles).
+ */
+function stripHtml(c) {
+  if (keeps(c) || isSwitch(c)) return "";
+  const runs = (results[c.id] || []).slice(0, STRIP_RUNS).reverse();
+  if (runs.length < 2) return "";
+  const max = Math.max(1, ...runs.map((r) => r.ms || 0));
+  const ok = runs.filter((r) => r.kind === "ok").length;
+  const bars = runs.map((r) => {
+    const kind = r.kind === "ok" ? "ok" : r.kind === "stopped" || r.kind === "cancelled" ? "off" : r.kind === "warn" ? "warn" : "fail";
+    return `<i class="${kind} h${1 + Math.round(5 * Math.sqrt((r.ms || 0) / max))}"></i>`;
+  }).join("");
+  return `<span class="strip" title="Last ${runs.length} runs: ${ok} fine" aria-label="Last ${runs.length} runs: ${ok} fine">${bars}</span>`;
+}
+
+const ICON_CLOCK = '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 3.6V6l1.6 1.1"/></svg>';
+/** The clock tag of a scheduled script: when it runs next. */
+function scheduleTag(c) {
+  const s = scheduleOf(c);
+  if (!s) return "";
+  const next = Schedule.nextDue(s, lastRun(c.id)?.at || 0, Date.now());
+  const title = `${Schedule.describe(s)}${next !== null ? ` · next ${nextText(next)}` : ""}`;
+  return `<span class="tag sched" title="${esc(title)}">${ICON_CLOCK}${esc(nextText(next))}</span>`;
 }
 
 function dotClass(c) {
@@ -571,14 +667,14 @@ function rowHtml(c, sec, groupColor) {
     control = `<button class="switch${st.on ? " on" : ""}${st.on === null ? " unknown" : ""}${busy ? " busy" : ""}" role="switch" aria-checked="${st.on === true}"
       aria-label="${esc(label)}" title="${esc(label)}" data-act="flip" data-cmd="${esc(c.id)}" ${busy || (keeps(c) && st.on && !canStop) ? "disabled" : ""}><span class="knob"></span></button>`;
   }
-  const tags = `${keeps(c) && !sw ? '<span class="tag">keeps running</span>' : ""}${admin(c) ? '<span class="tag">admin</span>' : ""}`;
+  const tags = `${keeps(c) && !sw ? '<span class="tag">keeps running</span>' : ""}${admin(c) ? '<span class="tag">admin</span>' : ""}${scheduleTag(c)}`;
   // Its own colour tints the row; a coloured group marks the rows without one by their left edge.
   const gc = !m.color && m.group && !m.pinned ? groupColor.get(m.group) : "";
   const cls = `${c.id === selected ? " sel" : ""}${sw ? " is-switch" : ""}${m.color ? ` tint-${m.color}` : ""}${gc ? ` edge-${gc}` : ""}${m.confirm ? " asks" : ""}`;
   return `<div class="row${cls}" data-id="${esc(c.id)}" data-section="${esc(sec.key)}">
     <span class="dot ${dotClass(c)}"></span>
     <div class="info"><div class="name">${esc(nameOf(c))}${tags}</div><div class="sub num ${s.cls}">${esc(s.text)}</div></div>
-    ${control}
+    ${stripHtml(c)}${control}
   </div>`;
 }
 
@@ -630,6 +726,18 @@ function linkify(text) {
     at = m.index + url.length;
   }
   return html + esc(text.slice(at));
+}
+
+/**
+ * Output as HTML: terminal colours (ansi.js) as classes, links clickable, Umbra's own lines ("[Umbra] stopped") dimmed.
+ * A link split by a colour change stays two plain pieces.
+ */
+function rich(text) {
+  return Ansi.lines(text).map((pieces) => {
+    const line = pieces.map((p) => p.text).join("");
+    if (line.startsWith("[Umbra] ")) return `<span class="dim">${esc(line)}</span>`;
+    return pieces.map((p) => (p.cls ? `<span class="${p.cls}">${linkify(p.text)}</span>` : linkify(p.text))).join("");
+  }).join("\n");
 }
 
 /** Rewrite the log only when it changed, so a hover, a click or a text selection in it survives the once-a-second refresh. */
@@ -686,10 +794,10 @@ function renderOutput() {
   if (running.has(c.id) || (svc && liveText)) {
     const shown = afterClear(c.id, sinceOf(c), liveText);
     const t = trimLines(shown.text, n, true);
-    copyText = shown.text;
+    copyText = Ansi.strip(shown.text);
     const waiting = !shown.cleared ? "Waiting for output..." : running.has(c.id) || svc?.running ? "Output cleared. New output shows here." : "Output cleared.";
     setLog((t.cut ? `<span class="dim">... ${t.cut} earlier line${t.cut > 1 ? "s" : ""}</span>\n` : "")
-      + (t.text ? linkify(t.text).replace(/^\[Umbra\] .*$/gm, (l) => `<span class="dim">${l}</span>`) : `<span class="dim">${waiting}</span>`));
+      + (t.text ? rich(t.text) :`<span class="dim">${waiting}</span>`));
     if (atBottom || first) logEl.scrollTop = logEl.scrollHeight;
     copyBtn.hidden = !copyText;
     clearBtn.hidden = !t.text;
@@ -709,11 +817,11 @@ function renderOutput() {
   const out = trimLines(r.stdout, n), err = trimLines(r.stderr, Math.max(3, Math.floor(n / 4)));
   let html = "";
   if (r.note) html += `<span class="note">${esc(r.note)}</span>\n`;
-  if (out.text) html += linkify(out.text) + (out.cut ? `\n<span class="dim">... ${out.cut} more line${out.cut > 1 ? "s" : ""}</span>` : "") + "\n";
-  if (err.text) html += `<span class="err">${linkify(err.text)}</span>` + (err.cut ? `\n<span class="dim">... ${err.cut} more error line${err.cut > 1 ? "s" : ""}</span>` : "") + "\n";
+  if (out.text) html += rich(out.text) + (out.cut ? `\n<span class="dim">... ${out.cut} more line${out.cut > 1 ? "s" : ""}</span>` : "") + "\n";
+  if (err.text) html += `<span class="err">${rich(err.text)}</span>` + (err.cut ? `\n<span class="dim">... ${err.cut} more error line${err.cut > 1 ? "s" : ""}</span>` : "") + "\n";
   if (!out.text && !err.text && !r.note) html = `<span class="dim">${r.cleared ? "Output cleared." : "(no output)"}</span>`;
   setLog(html);
-  copyText = [r.stdout, r.stderr].filter((s) => s && s.trim()).join("\n");
+  copyText = Ansi.strip([r.stdout, r.stderr].filter((s) => s && s.trim()).join("\n"));
   copyBtn.hidden = !copyText;
   clearBtn.hidden = !copyText && !r.note;
   if (opts().bigLine && r.kind === "ok" && lastLine(r.stdout)) { bigEl.textContent = lastLine(r.stdout); bigEl.hidden = false; }
@@ -851,8 +959,8 @@ const ctxEl = $("ctx"), srEl = document.querySelector(".sr");
 let ctxFor = null; // { kind: "row" | "sec", id }
 
 const ICON_TICK = '<svg class="tick" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.6-5.2"/></svg>';
-const opt = (act, text, { sel = false, cls = "", data = "" } = {}) =>
-  `<div class="opt${sel ? " sel" : ""}${cls ? ` ${cls}` : ""}" role="menuitem" tabindex="-1" data-ctx="${act}"${data}><span>${text}</span>${sel !== null ? ICON_TICK : ""}</div>`;
+const opt = (act, text, { sel = false, cls = "", data = "", hint = "" } = {}) =>
+  `<div class="opt${sel ? " sel" : ""}${cls ? ` ${cls}` : ""}" role="menuitem" tabindex="-1" data-ctx="${act}"${data}><span>${text}</span>${hint ? `<kbd>${hint}</kbd>` : ""}${sel !== null ? ICON_TICK : ""}</div>`;
 const swatches = (current) => `<div class="colors" role="group" aria-label="Colour">${[["", "No colour"], ...Org.COLORS].map(([c, name]) =>
   `<button type="button" class="swatch ${c ? `tint-${c}` : "none"}${current === c ? " on" : ""}" data-color="${c}" title="${name}" aria-label="${name}" aria-pressed="${current === c}"></button>`).join("")}</div>`;
 const SEP = '<div class="sep"></div>';
@@ -870,6 +978,7 @@ function rowMenu(c) {
     main,
     opt("pin", m.pinned ? "Unpin" : "Pin to top", { sel: null }),
     opt("confirm", "Ask before running", { sel: !!m.confirm }),
+    canSchedule(c) ? opt("schedule", "Schedule…", { sel: null, hint: esc(Schedule.describe(scheduleOf(c)).replace(/ and at start$/, " +start")) }) : "",
     SEP, swatches(m.color || ""), SEP,
     '<div class="menu-label">Group</div>',
     `<div class="menu-groups">${groups.map(([id, name]) => opt("group", esc(name), { sel: (m.group || "") === id, data: ` data-group="${esc(id)}"` })).join("")}</div>`,
@@ -894,14 +1003,92 @@ function sectionMenu(key) {
   ].join("");
 }
 
-function openCtx(kind, id, x, y) {
-  ctxFor = { kind, id };
-  ctxEl.innerHTML = kind === "row" ? rowMenu(commands.find((c) => c.id === id)) : sectionMenu(id);
-  ctxEl.hidden = false;
+// ---------- schedule (right-click > Schedule…) ----------
+// The menu turns into a small form: off, every N minutes, or a time of day on chosen weekdays, plus "also when the
+// widget starts". Not for scripts that keep running (Settings has "Start automatically") or run as administrator.
+
+const canSchedule = (c) => !!c && !keeps(c) && !admin(c);
+let draft = null; // { kind: "off" | "every" | "at", every, at, days: [0-6], onStart }
+
+function draftFor(c) {
+  const s = scheduleOf(c);
+  return {
+    kind: s?.every ? "every" : s?.at ? "at" : "off",
+    every: s?.every || 15,
+    at: s?.at || "09:00",
+    days: s?.days?.length ? s.days.slice() : [0, 1, 2, 3, 4, 5, 6],
+    onStart: !!s?.onStart,
+  };
+}
+
+function scheduleMenu(c) {
+  const d = draft;
+  const kind = (k, label, extra = "") => `<div class="opt${d.kind === k ? " sel" : ""}" role="menuitemradio" aria-checked="${d.kind === k}" tabindex="-1" data-ctx="skind" data-kind="${k}"><span>${label}</span>${extra}${ICON_TICK}</div>`;
+  return [
+    `<div class="menu-label">Run “${esc(nameOf(c))}” by itself</div>`,
+    kind("off", "Only when I run it"),
+    kind("every", "Every", `<input class="mini num" data-f="every" type="number" min="1" max="1440" step="1" value="${d.every}" aria-label="Minutes"><span class="unit">min</span>`),
+    kind("at", "At", `<input class="mini num" data-f="at" type="time" value="${esc(d.at)}" aria-label="Time of day">`),
+    `<div class="days"${d.kind === "at" ? "" : " hidden"}>${Schedule.WEEK.map((n) =>
+      `<button type="button" class="day${d.days.includes(n) ? " on" : ""}" data-ctx="sday" data-day="${n}" aria-pressed="${d.days.includes(n)}" title="${Schedule.DAY_NAMES[n]}">${Schedule.DAY_NAMES[n].slice(0, 2)}</button>`).join("")}</div>`,
+    `<div class="opt${d.onStart ? " sel" : ""}" role="menuitemcheckbox" aria-checked="${d.onStart}" tabindex="-1" data-ctx="sstart"><span>Also when the widget starts</span>${ICON_TICK}</div>`,
+    SEP,
+    '<div class="menu-btns"><button type="button" class="go" data-ctx="ssave">Save</button><button type="button" class="plain" data-ctx="scancel">Cancel</button></div>',
+  ].join("");
+}
+
+/** Updates the form in place (no redraw, so a field being typed in keeps its focus). */
+function paintDraft() {
+  for (const el of ctxEl.querySelectorAll('[data-ctx="skind"]')) {
+    const on = el.dataset.kind === draft.kind;
+    el.classList.toggle("sel", on); el.setAttribute("aria-checked", on);
+  }
+  const days = ctxEl.querySelector(".days");
+  if (days) days.hidden = draft.kind !== "at";
+  for (const b of ctxEl.querySelectorAll(".day")) {
+    const on = draft.days.includes(Number(b.dataset.day));
+    b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+  }
+  const start = ctxEl.querySelector('[data-ctx="sstart"]');
+  start.classList.toggle("sel", draft.onStart); start.setAttribute("aria-checked", draft.onStart);
+  placeCtx();
+}
+
+function saveSchedule(id) {
+  const d = draft;
+  const s = d.kind === "every" ? { every: Math.max(1, Math.min(1440, Math.round(Number(d.every) || 15))) }
+    : d.kind === "at" ? { at: d.at, days: d.days.length === 7 ? [] : d.days } : {};
+  if (d.onStart) s.onStart = true;
+  s.since = Date.now();
+  const sched = Schedule.normalize(s);
+  // "Off" for the script the older options name has to say so, or those options would keep running it.
+  setOrg(Org.setMeta(org, id, { schedule: sched || undefined, noAuto: !sched && id === autoId() ? true : undefined }));
+  setupAuto();
+}
+
+ctxEl.addEventListener("input", (e) => {
+  const f = e.target.dataset?.f;
+  if (!f || !draft) return;
+  draft[f] = e.target.value;
+  // Typing a value picks its line.
+  if (draft.kind !== f) { draft.kind = f; paintDraft(); }
+});
+
+let ctxAt = { x: 0, y: 0 };
+/** Keeps the menu inside the widget, near where it was opened (again after its height changed). */
+function placeCtx() {
   const box = srEl.getBoundingClientRect();
   const w = ctxEl.offsetWidth, h = ctxEl.offsetHeight;
-  ctxEl.style.left = `${Math.max(6, Math.min(box.width - w - 6, x - box.left))}px`;
-  ctxEl.style.top = `${Math.max(6, Math.min(box.height - h - 6, y - box.top))}px`;
+  ctxEl.style.left = `${Math.max(6, Math.min(box.width - w - 6, ctxAt.x - box.left))}px`;
+  ctxEl.style.top = `${Math.max(6, Math.min(box.height - h - 6, ctxAt.y - box.top))}px`;
+}
+
+function openCtx(kind, id, x, y) {
+  ctxFor = { kind, id };
+  ctxAt = { x, y };
+  ctxEl.innerHTML = kind === "row" ? rowMenu(commands.find((c) => c.id === id)) : sectionMenu(id);
+  ctxEl.hidden = false;
+  placeCtx();
   const rename = ctxEl.querySelector('[data-input="rename"]');
   if (rename) { rename.focus(); rename.select(); } else ctxEl.querySelector(".opt")?.focus();
 }
@@ -921,7 +1108,25 @@ function ctxAction(name, el) {
   if (!f) return;
   if (f.kind === "row") {
     const id = f.id, m = Org.metaOf(org, id);
-    if (name === "run" || name === "stop" || name === "flip") { closeCtx(); select(id); act(name, id, true); }
+    if (name === "schedule") {
+      const c = commands.find((x) => x.id === id);
+      if (!canSchedule(c)) return;
+      draft = draftFor(c);
+      ctxEl.innerHTML = scheduleMenu(c);
+      placeCtx();
+      ctxEl.querySelector('[data-ctx="skind"].sel')?.focus();
+    } else if (name === "skind") {
+      draft.kind = el.dataset.kind;
+      paintDraft();
+    } else if (name === "sday") {
+      const n = Number(el.dataset.day);
+      const days = draft.days.includes(n) ? draft.days.filter((x) => x !== n) : [...draft.days, n];
+      if (days.length) draft.days = days; // at least one day
+      paintDraft();
+    } else if (name === "sstart") { draft.onStart = !draft.onStart; paintDraft(); }
+    else if (name === "ssave") { closeCtx(); saveSchedule(id); }
+    else if (name === "scancel") closeCtx();
+    else if (name === "run" || name === "stop" || name === "flip") { closeCtx(); select(id); act(name, id, true); }
     else if (name === "pin") { closeCtx(); setOrg(Org.setMeta(org, id, { pinned: !m.pinned })); }
     else if (name === "confirm") { closeCtx(); setOrg(Org.setMeta(org, id, { confirm: !m.confirm })); }
     else if (name === "group") { closeCtx(); setOrg(Org.setMeta(org, id, { group: el.dataset.group || undefined, pinned: undefined })); }
@@ -971,6 +1176,11 @@ ctxEl.addEventListener("keydown", (e) => {
     return;
   }
   if (input) return;
+  // A schedule field: Enter saves; the arrow keys stay the field's own.
+  if (e.target.closest?.("[data-f]")) {
+    if (e.key === "Enter") { e.preventDefault(); ctxAction("ssave"); }
+    return;
+  }
   const items = [...ctxEl.querySelectorAll(".opt")];
   const i = items.indexOf(document.activeElement);
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -1177,8 +1387,8 @@ setInterval(tick, 1000);
     if (document.hidden) hiddenAt = Date.now();
     else if (Date.now() - hiddenAt > 30000) checkAll();
   });
-  const id = autoId();
-  if (opts().runOnStart && id && canAuto(id)) runScript(id);
+  runAtStart();
+  if (typeof umbra.onNotificationAction === "function") umbra.onNotificationAction(onToastButton);
   let switchOpt = String(opts().switches || "");
   umbra.onSettings(() => {
     render(); setupAuto(); setupChecks();
