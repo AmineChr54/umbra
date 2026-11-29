@@ -45,10 +45,33 @@ administrator** for the script in Settings, then:
 - A script that keeps running gets an on/off switch, a green *Running · 2 h 14 m*, and its newest output lines.
   Turn it off here, on its row in Settings, or from the tray menu (*1 script running > Stop ...*). It also stops when you turn
   the widget off, edit or delete the script, or quit Umbra.
-- Links (http and https) in the output are clickable and open in your browser; the small icon after each one copies it. The copy icon at the top right copies the whole output, and the eraser next to it clears it: for a script that keeps running (or a run in progress) only what it prints from then on shows, and a finished run keeps its place in the history. **Earlier runs** lists the last runs of the selected script (when, exit code, duration).
+- Links (http and https) in the output are clickable and open in your browser; the small icon after each one copies it. The copy icon at the top right copies the whole output, and the eraser next to it clears it: for a script that keeps running (or a run in progress) only what it prints from then on shows, and a finished run keeps its place in the history. **Earlier runs** (folded at first; click it to open, and it stays the way you leave it) lists the last runs of the selected script (when, exit code, duration).
 - **Notify me** (options): a Windows toast when a script fails or a running one stops on its own (default), on every
   finish, or never. The first click on Run asks whether Script Runner may notify; you can also switch on *Allow
   notifications* for this widget in Settings.
+
+## Organise lots of scripts
+
+Right-click a script for its menu:
+
+- **Run** / **Stop** (or **Turn on** / **Turn off** for a switch).
+- **Pin to top**: it shows in a *Pinned* section above everything else. Unpinning puts it back in its group.
+- **Ask before running**: Run (or the switch) first turns into **Run it** and a cancel button for a few seconds, so a
+  stray click on a risky script does nothing.
+- **A colour**: the whole row is tinted. The crossed-out circle removes it.
+- **Group**: pick an existing group or *No group*, or type a name under **New group…** and press Enter.
+
+Groups are sections with a header: click it to fold the group (its status dot still shows whether a script in it is
+running or failed). Right-click a header to rename the group, give it a colour (its scripts get a coloured left edge),
+move it up or down, fold all the others, or delete it. Deleting a group never deletes its scripts; they go to *No group*.
+
+**Drag** a script to reorder it. Drop it under another section's header to move it to that group (into *Pinned* pins it).
+With the widget focused (click it first): **↑/↓** select a script, **Alt+↑/↓** move it within its section, **Enter**
+runs it, **/** jumps to the search box. The search box shows once you have 8 or more scripts and matches names,
+descriptions and group names; **Esc** clears it. Shift+right-click still opens Umbra's own widget menu.
+
+The organisation is saved with the widget (not with your scripts), so editing a script in Settings keeps its colour and
+group. A script you delete drops out of it.
 
 ## Let AI agents manage your scripts
 
@@ -108,11 +131,48 @@ Notes:
 - Live output, Stop and scripts that keep running need Umbra 1.12 or later; on an older Umbra the widget works as before.
 - Run as administrator needs an Umbra that has the switch in Settings; without it the widget works as before.
 
+## Run scripts on a schedule
+
+Right-click a script > **Schedule…**:
+
+- **Every** N minutes (1-1440) after its last run, or **At** a time of day on the weekdays you pick (all of them = every day).
+- **Also when the widget starts** (after you sign in, or when you turn the widget on), on its own or with either of the above.
+
+Each script has its own schedule; the row shows a small clock with the next run (hover it for the whole schedule). A run
+the PC slept through happens once when it is back, never several times. Scheduled runs don't ask first, even for a script
+marked *Ask before running*. A script that keeps running has *Start automatically* in Settings instead, and one that runs as
+administrator only ever runs on a click. While any script has a schedule, the widget keeps running when it is hidden.
+
+## Run a group in order
+
+Right-click a section's header (a group, *Pinned* or *No group*) > **Run all in order**, or **Run in order, stop at a
+failure**. Its scripts run one after another, top to bottom; the header shows *2/5 · Test* and a **Stop** button that ends
+the running script and the rest. Scripts that keep running, switches and scripts that run as administrator are left out.
+One notification at the end says how far it got (the scripts in it don't send their own).
+
+## Reading the results
+
+- Terminal colours (from npm, pytest, git, winget...) show as colours in the output; Copy copies the plain text.
+- A run that took over twice its usual time (and over 5 s) says *slower than usual* under the script's name.
+- The notification for a script (see **Notify me**) has **Run again** (not for one that runs as administrator) and
+  **Show output** buttons.
+- The output panel's tools: **Find** (magnifier, or Ctrl+F; Enter and Shift+Enter go to the next and previous match),
+  **only the error lines** (stderr, and lines with *error*, *failed*, *warning*, *exception*...), and **what changed** since
+  the run before (+ added, − removed lines; long unchanged stretches folded).
+- With **Show the last output line big** on, a number in that line (e.g. `41.5 GB`) is also drawn as a trend line over
+  the last runs.
+
+## Layouts
+
+**Layout** (options): *Scripts and their output* (the default), *Scripts only* (a compact launcher; everything else works
+the same), or *One big button*: the selected script's name, status, big line and trend with a large Run button (or its
+switch). Right-click the big button to pick which script it shows.
+
 ## Options
 
-Automatic runs: set **Script to run automatically** to a script's name and **Run it every (minutes)**; optionally **run it
-when the widget starts**. A script that keeps running uses its own *Start automatically* switch instead. **Show the last
-output line big** turns the last stdout line into a headline for one-number dashboards.
+**Script to run automatically**, **Run it every (minutes)** and **Also run it when the widget starts** are the older way to
+schedule one script; they keep working until you give that script its own schedule (or set it to *Only when I run it*).
+**Show the last output line big** turns the last stdout line into a headline for one-number dashboards.
 
 ## For widget authors
 
