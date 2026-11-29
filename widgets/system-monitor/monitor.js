@@ -94,7 +94,8 @@ function render(s) {
     setMeter("net-m", (100 * (down + up)) / netPeak);
     $("net-m").className = "";
   }
-  $("stamp").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  // The user's clock (12/24-hour from the OS: Windows Region, GNOME's switch or LC_TIME), not the engine's en-US default.
+  $("stamp").textContent = new Date().toLocaleTimeString(umbra.locale, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: umbra.hour12 });
 }
 
 /** Drive names are "C:" on Windows but mount points on Linux ("/media/me/My Stick"): text, never markup. */

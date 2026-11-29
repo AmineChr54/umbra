@@ -17,6 +17,7 @@ let session = null, setup = { minutes: 60, breaks: false }, log = {}, timer = nu
 // The camera only starts from a click (Start focus session, or Start on the status pill), never automatically. The host has no
 // pause, so capture runs through pauses and breaks and stops when the session ends; it also pauses while the widget is hidden.
 let tl = T.clean(null), tlState = null, tlError = "", folderLabel = "Videos", tlBusy = false;
+let tlNone = false; // the host has no camera at all (Linux until #363): no Timelapse card, nothing started
 
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m` : `${m}m`);
@@ -115,7 +116,7 @@ function startSession() {
 // ---- timelapse ----
 const tlActive = () => !!tlState && (tlState.state === "recording" || tlState.state === "paused");
 async function startTl() {
-  if (tlBusy || tlActive() || !session) return;
+  if (tlNone || tlBusy || tlActive() || !session) return;
   tlBusy = true; tlError = ""; tlState = null; render();
   try {
     tlState = await umbra.timelapse.start(T.request(tl, session.total));
@@ -136,7 +137,7 @@ function onTlState(s) {
 function renderTl() {
   const box = q("tl-run"), act = q("tl-act"), v = T.status(tlState, { busy: tlBusy, error: tlError, folder: folderLabel });
   // In setup: what the session that just ended produced, including a host failure, but not a stale failure to start.
-  const show = session ? tl.on || v.kind !== "idle" : v.kind !== "idle" && !tlBusy && (v.kind !== "err" || !!(tlState && tlState.error));
+  const show = !tlNone && (session ? tl.on || v.kind !== "idle" : v.kind !== "idle" && !tlBusy && (v.kind !== "err" || !!(tlState && tlState.error)));
   box.hidden = !show;
   if (!show) return;
   const home = session ? q("run") : q("setup");
@@ -374,7 +375,10 @@ umbra.store.onChange?.(async (k) => {
     folderLabel = st.folder || folderLabel;
     // A recording from before a reload is not ours to resume without a click; only show a live one.
     if (st.state !== "idle") tlState = st;
-  } catch { /* no camera permission or an older host: the section still saves settings */ }
+  } catch (err) {
+    // A host without a camera backend hides the card; otherwise (no permission, an older host) the section still saves settings.
+    if (T.unsupported(err && err.message)) { tlNone = true; document.querySelector(".card.tl").hidden = true; render(); }
+  }
   tick(); // catches up on phases that ended while Umbra was closed
   umbra.rendered();
 })();
