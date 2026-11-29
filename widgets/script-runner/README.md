@@ -45,7 +45,7 @@ administrator** for the script in Settings, then:
 - A script that keeps running gets an on/off switch, a green *Running · 2 h 14 m*, and its newest output lines.
   Turn it off here, on its row in Settings, or from the tray menu (*1 script running > Stop ...*). It also stops when you turn
   the widget off, edit or delete the script, or quit Umbra.
-- Links (http and https) in the output are clickable and open in your browser; the small icon after each one copies it. The copy icon at the top right copies the whole output, and the eraser next to it clears it: for a script that keeps running (or a run in progress) only what it prints from then on shows, and a finished run keeps its place in the history. **Earlier runs** lists the last runs of the selected script (when, exit code, duration).
+- Links (http and https) in the output are clickable and open in your browser; the small icon after each one copies it. The copy icon at the top right copies the whole output, and the eraser next to it clears it: for a script that keeps running (or a run in progress) only what it prints from then on shows, and a finished run keeps its place in the history. **Earlier runs** (folded at first; click it to open, and it stays the way you leave it) lists the last runs of the selected script (when, exit code, duration).
 - **Notify me** (options): a Windows toast when a script fails or a running one stops on its own (default), on every
   finish, or never. The first click on Run asks whether Script Runner may notify; you can also switch on *Allow
   notifications* for this widget in Settings.
@@ -153,8 +153,7 @@ One notification at the end says how far it got (the scripts in it don't send th
 ## Reading the results
 
 - Terminal colours (from npm, pytest, git, winget...) show as colours in the output; Copy copies the plain text.
-- Each script that finishes shows its last runs as small bars next to Run: green finished fine, red failed, grey
-  stopped; taller took longer. A run that took over twice its usual time (and over 5 s) says *slower than usual*.
+- A run that took over twice its usual time (and over 5 s) says *slower than usual* under the script's name.
 - The notification for a script (see **Notify me**) has **Run again** (not for one that runs as administrator) and
   **Show output** buttons.
 - The output panel's tools: **Find** (magnifier, or Ctrl+F; Enter and Shift+Enter go to the next and previous match),

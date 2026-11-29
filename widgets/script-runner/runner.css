@@ -78,8 +78,14 @@ body.resizing, body.resizing * { cursor: row-resize !important; user-select: non
 .url-copy svg { width: 12px; height: 12px; }
 
 /* Earlier runs of the selected script */
-.history { flex: none; max-height: 92px; overflow-y: auto; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
-.hist-title { margin-bottom: 2px; font-size: 10.5px; font-weight: 600; color: var(--text-3); }
+.history { flex: none; max-height: 92px; overflow-y: auto; margin-top: 8px; padding-top: 4px; border-top: 1px solid var(--line); }
+.history:has(.hist) { padding-top: 6px; }
+.hist-title { display: flex; align-items: center; gap: 5px; width: 100%; margin: 0 0 2px; padding: 2px 0; border: 0; background: none; font: inherit; font-size: 10.5px; font-weight: 600; color: var(--text-3); text-align: left; cursor: pointer; }
+.hist-title:hover { color: var(--text-2); }
+.hist-title:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
+.hist-title .chev { flex: none; width: 8px; height: 8px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 160ms var(--ease-out); }
+.hist-title[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.hist-title .num { font-weight: 500; }
 .hist { display: flex; align-items: center; gap: 8px; height: 18px; font-size: 11px; color: var(--text-2); }
 .hist .dot { width: 6px; height: 6px; }
 .hist-when { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -211,17 +217,6 @@ body.resizing, body.resizing * { cursor: row-resize !important; user-select: non
 .log .a-ul { text-decoration: underline; text-underline-offset: 2px; }
 /* stderr stays red unless the program chose its own colours. */
 .log .err [class*="a-f"] { color: inherit; }
-
-/* ---------- the last runs as tiny bars (colour = how it ended, height = how long it took) ---------- */
-
-.strip { flex: none; display: inline-flex; align-items: flex-end; gap: 2px; height: 18px; padding: 0 2px; }
-.strip i { width: 3px; border-radius: 1px; background: var(--up); opacity: 0.85; }
-.strip i.fail { background: var(--down); }
-.strip i.warn { background: #ffb454; }
-.strip i.off { background: var(--text-3); }
-.strip .h1 { height: 3px; } .strip .h2 { height: 6px; } .strip .h3 { height: 9px; }
-.strip .h4 { height: 12px; } .strip .h5 { height: 15px; } .strip .h6 { height: 18px; }
-.row:not(:hover):not(.sel) .strip { opacity: 0.7; }
 
 /* ---------- scheduled scripts: a clock tag with the next run ---------- */
 

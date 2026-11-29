@@ -114,6 +114,7 @@ async function loadState() {
   selected = ui && typeof ui.selected === "string" ? ui.selected : null;
   clearMarks = ui && ui.cleared && typeof ui.cleared === "object" && !Array.isArray(ui.cleared) ? ui.cleared : {};
   listHeight = ui && Number.isFinite(ui.listHeight) && ui.listHeight > 0 ? ui.listHeight : 0;
+  histOpen = !!(ui && ui.histOpen === true);
   org = Org.normalize(await umbra.store.get("org", {}));
   const sr = await umbra.store.get("series", {});
   series = {};
@@ -126,7 +127,7 @@ let series = {};
 const SERIES_MAX = 100;
 const saveSeries = () => umbra.store.set("series", series).catch(() => {});
 const saveResults = () => umbra.store.set("results", results).catch((e) => console.error("Script Runner: could not save", e));
-const saveUi = () => umbra.store.set("ui", { selected, cleared: clearMarks, listHeight }).catch(() => {});
+const saveUi = () => umbra.store.set("ui", { selected, cleared: clearMarks, listHeight, histOpen }).catch(() => {});
 const saveOrg = () => umbra.store.set("org", org).catch((e) => console.error("Script Runner: could not save", e));
 /** Changes the organisation, saves it and redraws. */
 function setOrg(next) {
@@ -591,24 +592,6 @@ function slower(id) {
   return r.ms > 2 * mid;
 }
 
-const STRIP_RUNS = 10;
-/**
- * The last runs as tiny bars, oldest on the left: the colour says how each ended, the height how long it took
- * (in six steps, as classes: no inline styles).
- */
-function stripHtml(c) {
-  if (keeps(c) || isSwitch(c)) return "";
-  const runs = (results[c.id] || []).slice(0, STRIP_RUNS).reverse();
-  if (runs.length < 2) return "";
-  const max = Math.max(1, ...runs.map((r) => r.ms || 0));
-  const ok = runs.filter((r) => r.kind === "ok").length;
-  const bars = runs.map((r) => {
-    const kind = r.kind === "ok" ? "ok" : r.kind === "stopped" || r.kind === "cancelled" ? "off" : r.kind === "warn" ? "warn" : "fail";
-    return `<i class="${kind} h${1 + Math.round(5 * Math.sqrt((r.ms || 0) / max))}"></i>`;
-  }).join("");
-  return `<span class="strip" title="Last ${runs.length} runs: ${ok} fine" aria-label="Last ${runs.length} runs: ${ok} fine">${bars}</span>`;
-}
-
 const ICON_CLOCK = '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 3.6V6l1.6 1.1"/></svg>';
 /** The clock tag of a scheduled script: when it runs next. */
 function scheduleTag(c) {
@@ -754,7 +737,7 @@ function rowHtml(c, sec, groupColor) {
   return `<div class="row${cls}" data-id="${esc(c.id)}" data-section="${esc(sec.key)}">
     <span class="dot ${dotClass(c)}"></span>
     <div class="info"><div class="name">${esc(nameOf(c))}${tags}</div><div class="sub num ${s.cls}">${esc(s.text)}</div></div>
-    ${stripHtml(c)}${control}
+    ${control}
   </div>`;
 }
 
@@ -1009,17 +992,28 @@ function renderOutput() {
 }
 
 /** Earlier runs of a script that finishes: when, how it ended, how long. */
+/** Earlier runs start folded (a line with their count); a click on it opens them, and that choice is kept. */
+let histOpen = false;
+let histHtml = null;
 function renderHistory(c) {
   const runs = c ? (results[c.id] || []).slice(1) : [];
   histEl.hidden = !runs.length;
-  if (!runs.length) { histEl.innerHTML = ""; return; }
-  histEl.innerHTML = `<div class="hist-title">Earlier runs</div>` + runs.map((r) => {
+  const title = `<button type="button" class="hist-title" aria-expanded="${histOpen}">${ICON_CHEVRON}Earlier runs <span class="num">${runs.length}</span></button>`;
+  const html = !runs.length ? "" : !histOpen ? title : title + runs.map((r) => {
     const label = r.kind === "ok" ? "exit 0" : r.kind === "fail" ? `exit ${r.exitCode}` : r.kind === "timeout" ? "timed out"
       : r.kind === "stopped" ? "stopped" : r.kind === "cancelled" ? "cancelled" : r.kind === "warn" ? "needs approval" : "could not run";
     const dot = r.kind === "ok" ? "ok" : r.kind === "stopped" || r.kind === "cancelled" ? "" : r.kind === "warn" ? "warn" : "fail";
     return `<div class="hist num"><span class="dot ${dot}"></span><span class="hist-when">${esc(ago(r.at))}</span><span class="hist-what">${esc(label)}</span><span class="hist-ms">${esc(fmtMs(r.ms || 0))}</span></div>`;
   }).join("");
+  // Only when it changed, so a click on the title isn't lost to the once-a-second redraw.
+  if (html !== histHtml) { histHtml = html; histEl.innerHTML = html; }
 }
+histEl.addEventListener("click", (e) => {
+  if (!e.target.closest(".hist-title")) return;
+  histOpen = !histOpen;
+  saveUi();
+  renderOutput();
+});
 
 // ---------- layouts ----------
 // "full": the scripts and the output (as always). "list": only the scripts, a compact launcher. "button": the selected

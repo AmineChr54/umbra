@@ -482,7 +482,7 @@
       "version": "1.10.0",
       "category": "developer",
       "manifestVersion": 1,
-      "changelog": "Run a whole group in order (right-click its header), optionally stopping at the first failure. Find in the output (Ctrl+F), show only the error lines, or what changed since the run before. A trend line under the big line, and two new layouts: scripts only, or one big button.",
+      "changelog": "Organise lots of scripts: right-click to colour, pin, group or make a script ask before running; drag to reorder; search. Each script can have its own schedule (every N minutes or at a time on chosen weekdays), and a group can run in order. Terminal colours in the output, find / errors only / what changed, a trend line under the big line, Run again on notifications, and two new layouts.",
       "preview": "preview.png",
       "platforms": [
         "windows"
