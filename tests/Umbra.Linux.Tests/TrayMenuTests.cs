@@ -77,4 +77,22 @@ public sealed class TrayMenuTests
         Assert.Equal("1 widget", Tray.Tooltip(1, false, false, false));
         Assert.Equal("3 widgets · arranging · safe mode · 2 scripts running · update available", Tray.Tooltip(3, true, true, true, 2));
     }
+
+    [Fact]
+    public void Outside_flatpak_the_item_owns_the_usual_well_known_name()
+    {
+        var name = LinuxTray.ItemName(false, 4242, ":1.7");
+        Assert.Equal("org.kde.StatusNotifierItem-4242-1", name);
+        Assert.True(LinuxTray.OwnsName(name));
+    }
+
+    [Fact]
+    public void Under_flatpak_the_item_registers_its_unique_name_and_owns_nothing()
+    {
+        // --own-name=org.kde.StatusNotifierItem-* is not a valid Flatpak permission; the unique name needs none.
+        var name = LinuxTray.ItemName(true, 4242, ":1.7");
+        Assert.Equal(":1.7", name);
+        Assert.False(LinuxTray.OwnsName(name));
+        Assert.Equal("org.kde.StatusNotifierItem-4242-1", LinuxTray.ItemName(true, 4242, null)); // no connection name: as before
+    }
 }

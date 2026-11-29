@@ -99,8 +99,20 @@ sealed class LinuxTray
         _build = build;
         _activate = activate;
         _menu = new TrayMenu(build(), _revision);
-        _name = $"org.kde.StatusNotifierItem-{Environment.ProcessId}-1";
+        _name = ItemName(LinuxAppPaths.IsFlatpak(File.Exists), Environment.ProcessId, DBus.UniqueName(bus));
     }
+
+    /// <summary>
+    /// The bus name the item registers under. Outside Flatpak the usual well-known name, which it owns. Under Flatpak
+    /// the connection's unique name (":1.42"): owning org.kde.StatusNotifierItem-* would need --own-name=org.kde.*
+    /// (Flatpak allows a wildcard only as a whole last element), and KDE's watcher and the AppIndicator extension both
+    /// accept a unique name with the item at the default /StatusNotifierItem path.
+    /// </summary>
+    internal static string ItemName(bool flatpak, int pid, string? uniqueName) =>
+        flatpak && !string.IsNullOrEmpty(uniqueName) ? uniqueName : $"org.kde.StatusNotifierItem-{pid}-1";
+
+    /// <summary>True when <see cref="ItemName"/> is a well-known name this process must own (not a unique ":" name).</summary>
+    internal static bool OwnsName(string name) => !name.StartsWith(':');
 
     /// <summary>Exports the item and its menu and registers with the watcher whenever one is (or later comes) on the bus. Null without a session bus.</summary>
     public static LinuxTray? TryStart(UiThread ui, Func<IEnumerable<TrayItem>> build, Action activate)
@@ -112,7 +124,7 @@ sealed class LinuxTray
         {
             DBus.Register(bus, ItemPath, ItemXml, ItemIface, new ItemObject(tray));
             DBus.Register(bus, MenuPath, MenuXml, MenuIface, new MenuObject(tray));
-            DBus.OwnName(bus, tray._name);
+            if (OwnsName(tray._name)) DBus.OwnName(bus, tray._name);
         }
         catch (Exception ex) when (ex is DBusException or FormatException)
         {
