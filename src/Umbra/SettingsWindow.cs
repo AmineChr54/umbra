@@ -603,6 +603,24 @@ sealed class SettingsWindow : Form, ISettingsView
                 break;
             }
 
+            case "updateEverything":
+            {
+                // The sidebar's Update now: widget updates (new access only through the host-drawn review), then the app update.
+                UpdateAllResult? result = null;
+                string? error = null;
+                try
+                {
+                    result = await _app.UpdateEverythingAsync(ConfirmNewAccess, (i, n, wid) =>
+                        Post(new JsonObject { ["type"] = "updateProgress", ["index"] = i, ["total"] = n, ["id"] = wid }));
+                }
+                catch (Exception ex) { error = ex.Message; Log.Write($"Update now failed: {ex}"); }
+                Post(new JsonObject { ["type"] = "updateEverythingDone", ["error"] = error, ["result"] = result?.ToJson(),
+                    ["text"] = result is null ? null : App.UpdateResultText(result) });
+                SendState();
+                await SendCatalog(refetch: false);
+                break;
+            }
+
             case "updateAll":
             {
                 UpdateAllResult? result = null;

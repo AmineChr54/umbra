@@ -345,6 +345,9 @@ function reportResult(m) {
 }
 
 // ---------- Updates (About) ----------
+/** True from a click on the sidebar's Update now (covering everything) until the host answers updateEverythingDone. */
+let updatingNow = false;
+
 function renderUpdate() {
   const u = state.update || {};
   const a = u.available;
@@ -371,19 +374,28 @@ function renderUpdate() {
   $("#updateCheck").disabled = busy;
   if (u.installing && a) $("#updateText").textContent = u.ready ? "Restarting Umbra to update..." : "Downloading the update. Umbra will restart when it's done...";
   const bs = u.button || "none";
-  $("#navUpdate").hidden = bs === "none";
-  // A disabled #updateInstall ignores click(), so the nav button must be disabled for the same window.
-  $("#navUpdate").disabled = bs === "downloading" || !!u.installing;
-  $("#navUpdateText").textContent = bs === "downloading" ? "Downloading..." : bs === "ready" ? (u.installing ? "Restarting..." : "Restart to update") : notifyOnly ? "Download update" : "Update now";
-  // Says what is being updated (widgets have their own Update all in Browse) and the version it brings.
-  $("#navUpdateSub").textContent = a ? `Umbra v${a.version}` : "";
+  // A host that sends `widgets` makes this one button cover the app update and the widget updates (updateEverything);
+  // an older host or Linux only the app, as before.
+  const w = typeof u.widgets === "number" ? u.widgets : null;
+  const everything = w !== null;
+  const updating = !!(u.updatingEverything || updatingNow);
+  $("#navUpdate").hidden = everything ? bs === "none" && !w && !updating : bs === "none";
+  // A disabled #updateInstall ignores click(), so the nav button must be disabled for the same window. Covering
+  // everything, a click while the app update downloads is fine: the install waits for that same download.
+  $("#navUpdate").disabled = everything ? updating || !!u.installing : bs === "downloading" || !!u.installing;
+  $("#navUpdateText").textContent = updating ? "Updating..."
+    : everything && w ? (u.installing ? "Restarting..." : "Update now")
+    : bs === "downloading" ? "Downloading..." : bs === "ready" ? (u.installing ? "Restarting..." : "Restart to update") : notifyOnly ? "Download update" : "Update now";
+  // Says what one click updates: "Umbra v1.23.0 + 3 widgets", "2 widgets" or "Umbra v1.23.0".
+  if (!updating) $("#navUpdateSub").textContent = [a ? `Umbra v${a.version}` : "", w ? (w === 1 ? "1 widget" : `${w} widgets`) : ""].filter(Boolean).join(" + ");
   // A loading line instead of a percentage: it fills with the download, and slides while the size isn't known yet.
   const bar = $("#navUpdateBar"), pct = u.progress != null ? Math.max(0, Math.min(100, u.progress)) : null;
   bar.hidden = bs !== "downloading";
   bar.classList.toggle("indeterminate", pct == null);
   $("#navUpdateFill").style.width = pct == null ? "" : `${pct}%`;
   if (pct == null) bar.removeAttribute("aria-valuenow"); else bar.setAttribute("aria-valuenow", String(pct));
-  $("#navUpdate").title = u.installing ? ""
+  $("#navUpdate").title = u.installing || updating ? ""
+    : everything && w ? (a ? (u.portable ? "Updates the widgets, then opens the release page for the new Umbra" : "Updates the widgets, then restarts Umbra to install the new version") : "Updates the widgets (no restart)")
     : bs === "downloading" ? (pct == null ? `Downloading Umbra v${a ? a.version : ""}` : `Downloading Umbra v${a ? a.version : ""}: ${pct} %`)
     : bs === "ready" ? "Restarts Umbra to install the new version"
     : bs !== "available" ? ""
@@ -451,7 +463,20 @@ $("#whatsNew").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.dataset && e.target.dataset.href) post({ type: "openUrl", url: e.target.dataset.href });
 });
 $("#updateCheck").addEventListener("click", () => { $("#updateCheck").disabled = true; $("#updateText").textContent = "Checking..."; post({ type: "checkUpdate" }); });
-$("#navUpdate").addEventListener("click", () => $("#updateInstall").click());
+$("#navUpdate").addEventListener("click", () => {
+  const u = state.update || {};
+  // One click for everything: widget updates first (new access asked in Umbra's own box), then the app update.
+  if (typeof u.widgets === "number" && (u.widgets > 0 || !u.portable)) {
+    if (updatingNow || u.updatingEverything) return;
+    updatingNow = true;
+    $("#navUpdate").disabled = true;
+    $("#navUpdateText").textContent = "Updating...";
+    $("#navUpdateSub").textContent = u.widgets ? "" : `Umbra v${u.available ? u.available.version : ""}`;
+    post({ type: "updateEverything" });
+    return;
+  }
+  $("#updateInstall").click();
+});
 $("#updateInstall").addEventListener("click", () => {
   if (state.update && (state.update.portable || (state.capabilities && state.capabilities.updates === "notify"))) { post({ type: "openUrl", url: state.update.available.url }); return; }
   $("#updateInstall").disabled = true;
@@ -1975,7 +2000,16 @@ bridge && bridge.listen((m) => {
       break;
     case "updateProgress":
       if (updatingAll) { updatingAll.index = m.index; renderBrowseBar(); }
+      if (updatingNow) $("#navUpdateSub").textContent = `Widget ${m.index} of ${m.total}`;
       break;
+    case "updateEverythingDone": {
+      updatingNow = false;
+      if (m.error) toast(`Update failed: ${m.error}`, true);
+      else if (m.text) toast(m.text, !!(m.result && m.result.failed && m.result.failed.length));
+      renderUpdate();
+      renderCatalog();
+      break;
+    }
     case "updateAllDone": {
       for (const id of updatingAll ? updatingAll.ids : []) busy.delete(id);
       updatingAll = null;

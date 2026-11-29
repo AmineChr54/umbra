@@ -22,7 +22,7 @@ Everything lives in `%APPDATA%\Umbra` (or the `data` folder next to `Umbra.exe` 
 
 Umbra has no account and doesn't track you. Its own network traffic is limited to:
 
-1. a daily check for a new release on GitHub (turn it off with `umbractl general --updates off`),
+1. while it runs, an hourly check for a new release on GitHub and for widget updates in the catalog (turn both off with `umbractl general --updates off`),
 2. the widget and theme catalog when you open **Browse** or **Themes**, plus the install counts Browse shows,
 3. one anonymous +1 for a catalog widget when you install it from the catalog: the request is just the widget's id, with no
    user or machine id, no version and nothing about your PC, and updates or file installs aren't counted. The Umbra relay

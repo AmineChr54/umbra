@@ -22,7 +22,7 @@ The installer puts the app in `%LOCALAPPDATA%\Programs\Umbra` and adds `umbractl
 | `trash\` | Widgets you removed in Settings, kept 7 days for **Undo** |
 | `umbra.log` | The log (Settings → Data & privacy → Open log) |
 
-Umbra checks GitHub once a day for a new version and downloads it in the background. A dot on the tray icon means an update is ready; see [Updates](/umbra/docs/using/updates/).
+While it runs, Umbra checks every hour for a new version and widget updates and downloads the new version in the background. A dot on the tray icon and the **Update now** button in Settings mean an update is ready, and one click updates everything; see [Updates](/umbra/docs/using/updates/).
 
 :::note[SmartScreen]
 If Windows shows "Windows protected your PC", click **More info** → **Run anyway**. New releases build up SmartScreen reputation over time.

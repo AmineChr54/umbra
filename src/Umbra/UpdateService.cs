@@ -6,15 +6,20 @@ using System.Text.RegularExpressions;
 namespace Umbra;
 
 /// <summary>
-/// Checks GitHub for a newer release (at start and every 24 hours), downloads it in the background after those
-/// automatic checks, and hands over to the installer on request.
+/// Checks GitHub for a newer release and the catalog for widget updates while Umbra runs (at start, every hour by the
+/// wall clock, after the PC wakes or the network comes back, and soon again after a failed check; <see cref="Updates.CheckDue"/>),
+/// downloads the app update in the background after those automatic checks, and hands over to the installer on request.
 /// </summary>
 sealed class UpdateService : IDisposable, IUpdater
 {
     static readonly HttpClient Http = CreateClient();
     readonly App _app;
-    readonly System.Windows.Forms.Timer _timer = new() { Interval = (int)TimeSpan.FromHours(24).TotalMilliseconds };
+    /// <summary>Looks every minute whether a check is due; the check itself runs only when <see cref="Updates.CheckDue"/> says so.</summary>
+    readonly System.Windows.Forms.Timer _timer = new() { Interval = 60_000 };
     readonly System.Windows.Forms.Timer _first = new() { Interval = 8_000 };
+    DateTime? _lastOkUtc, _lastFailUtc;
+    int _failures;
+    bool _checking;
     readonly System.Windows.Forms.Timer _outcome = new() { Interval = 3_000 };
     bool _installing, _started;
     Task<string>? _staging;       // download + verification of the installer for _stagingVersion (resolves to the file path)
@@ -38,10 +43,10 @@ sealed class UpdateService : IDisposable, IUpdater
     public UpdateService(App app)
     {
         _app = app;
-        _timer.Tick += async (_, _) => await CheckAsync(manual: false, download: true);
+        _timer.Tick += async (_, _) => await CheckIfDueAsync();
         _timer.Start();
         // Let the desktop settle before the first request.
-        _first.Tick += async (_, _) => { _first.Stop(); await CheckAsync(manual: false, download: true); };
+        _first.Tick += async (_, _) => { _first.Stop(); await CheckIfDueAsync(); };
         _first.Start();
         _outcome.Tick += (_, _) => { _outcome.Stop(); ReportPreviousUpdate(); };
         _outcome.Start();
@@ -58,12 +63,33 @@ sealed class UpdateService : IDisposable, IUpdater
     public static string CurrentVersion => AppInfo.Version;
 
     /// <summary>
-    /// Queries GitHub. An automatic check does nothing when the user turned update checks off. Only the host's own timers
-    /// pass <paramref name="download"/>: a control command can check but never makes Umbra fetch or run an installer.
+    /// The automatic check, when one is due (<see cref="Updates.CheckDue"/>): from the timers, and after the PC wakes, is
+    /// unlocked or gets its network back. Nobody has to press "Check for updates" for an update to show.
+    /// </summary>
+    public async Task CheckIfDueAsync()
+    {
+        if (_checking || _installing || !_app.Settings.General.CheckForUpdates) return;
+        if (!Updates.CheckDue(DateTime.UtcNow, _lastOkUtc, _lastFailUtc, _failures)) return;
+        await CheckAsync(manual: false, download: true);
+    }
+
+    /// <summary>
+    /// Queries GitHub and the widget catalog. An automatic check does nothing when the user turned update checks off. Only
+    /// the host's own timers pass <paramref name="download"/>: a control command can check but never makes Umbra fetch or
+    /// run an installer.
     /// </summary>
     public async Task CheckAsync(bool manual, bool download = false)
     {
         if (!manual && !_app.Settings.General.CheckForUpdates) return;
+        if (_checking) return;
+        _checking = true;
+        try { await CheckCoreAsync(download); }
+        finally { _checking = false; }
+    }
+
+    async Task CheckCoreAsync(bool download)
+    {
+        var ok = true;
         try
         {
 #if DEBUG
@@ -81,11 +107,15 @@ sealed class UpdateService : IDisposable, IUpdater
         catch (Exception ex)
         {
             Error = ex.Message;
+            ok = false;
             Log.Write($"Update check failed: {ex.Message}");
         }
         LastChecked = DateTime.Now;
-        if (_app.Settings.General.CheckForUpdates) await _app.CheckWidgetUpdatesAsync(); // the same toggle covers widget updates
-        _app.SettingsChangedElsewhere();
+        // The same toggle covers widget updates.
+        if (_app.Settings.General.CheckForUpdates && !await _app.CheckWidgetUpdatesAsync()) ok = false;
+        if (ok) { _lastOkUtc = DateTime.UtcNow; _failures = 0; }
+        else { _lastFailUtc = DateTime.UtcNow; _failures++; }
+        _app.SettingsChangedElsewhere(); // Settings' button, the tray item and its badge
         if (download && Available is not null && !AppPaths.IsPortable) await DownloadQuietlyAsync();
     }
 
@@ -354,6 +384,9 @@ sealed class UpdateService : IDisposable, IUpdater
         ["progress"] = Progress,
         ["lastChecked"] = LastChecked?.ToString("o"),
         ["error"] = Error,
+        // Widget updates from the last catalog check: the sidebar's Update now covers them too (one click, app + widgets).
+        ["widgets"] = _app.Settings.General.CheckForUpdates ? _app.WidgetUpdateCount : 0,
+        ["updatingEverything"] = _app.UpdatingEverything,
     };
 
     public void Dispose()
