@@ -19,7 +19,7 @@ sealed partial class WidgetWindow
     /// <summary>Called by the press gesture for a physical right press, with its position in the view.</summary>
     void NoteRightPress(double x, double y)
     {
-        _rightPressAt = Environment.TickCount64;
+        _rightPressAt = _pressedAt; // the same time the focus gate got for this press
         _rightX = x;
         _rightY = y;
     }
@@ -27,14 +27,16 @@ sealed partial class WidgetWindow
     /// <summary>WebKit's context-menu signal: the default menu never shows; ours only after a real right press.</summary>
     bool OnContextMenuRequested()
     {
-        if (_closed || !RecentRightPress()) return true;
+        if (_closed) return true;
+        if (!RecentRightPress()) { Log.Verbose($"[{Instance}] context menu without a recent right press: nothing shown"); return true; }
+        var pressAt = _rightPressAt;
         _rightPressAt = long.MinValue / 2; // one press, one menu
-        try { ShowMenu(); }
+        try { ShowMenu(pressAt); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Write($"[{Instance}] widget menu failed: {ex.Message}"); }
         return true;
     }
 
-    void ShowMenu()
+    void ShowMenu(long pressAt)
     {
         if (!Alive || !Ws.Enabled) return;
         CloseMenu();
@@ -54,7 +56,19 @@ sealed partial class WidgetWindow
         };
         _menu = popover;
         Log.Write($"[{Instance}] widget menu opened");
-        popover.Popup();
+        // A Wayland popup gets the keyboard from its parent only if the parent has it when the popup maps: lend it first and
+        // pop up once the window is active (OnActiveForMenu), or after MenuFocusWaitMs without the keyboard.
+        if (_app.Pin.PopupNeedsFocus && LendKeyboardToMenu(pressAt))
+            UiThread.Every(MenuFocusWaitMs, () => { if (_menu == popover && !popover.GetVisible()) popover.Popup(); return false; });
+        else popover.Popup();
+    }
+
+    const uint MenuFocusWaitMs = 300;
+
+    /// <summary>The window became active with the keyboard lent to the menu: the menu can map now and take it.</summary>
+    void OnActiveForMenu()
+    {
+        if (_menuHasKeyboard && _menu is { } m && !m.GetVisible()) m.Popup();
     }
 
     /// <summary>Removes the menu (also when the window closes).</summary>
@@ -64,6 +78,7 @@ sealed partial class WidgetWindow
         _menu = null;
         try { m.Popdown(); m.Unparent(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
         _view.InsertActionGroup("menu", null);
+        TakeKeyboardBackFromMenu();
     }
 
     /// <summary>Builds the items: name, Refresh, Options..., Arrange widgets, tab group, Hide, Add another copy, Remove copy, Inspect.</summary>

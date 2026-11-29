@@ -54,6 +54,12 @@ sealed partial class WidgetWindow
         keys.SetPropagationPhase(Gtk.PropagationPhase.Capture);
         keys.OnKeyPressed += (_, e) =>
         {
+            // The keyboard is lent to the widget menu: no key reaches the page (Esc closes the menu if it has no keys itself).
+            if (_menuHasKeyboard)
+            {
+                if (e.Keyval == 0xff1b) CloseMenu();
+                return true;
+            }
             var now = Environment.TickCount64;
             _shiftAtKey = (e.State & Gdk.ModifierType.ShiftMask) != 0;
             switch (e.Keyval)
@@ -88,6 +94,12 @@ sealed partial class WidgetWindow
                         Log.Write($"[{Instance}] became active without a focus grant: taking the keyboard back");
                         _app.Pin.SetFocusable(_window, false);
                     }
+                    else OnActiveForMenu();
+                    break;
+                case "is-active" when _menuHasKeyboard:
+                    // Lent to the open menu: the press's own click-to-focus being taken back, or the popup mapping, is not
+                    // the user moving on. Closing the menu takes the keyboard back (a click elsewhere or another window
+                    // closes it); until then no key reaches the page (the key controller swallows them).
                     break;
                 case "is-active":
                     _focus.Deactivated();
@@ -219,9 +231,15 @@ sealed partial class WidgetWindow
                 _view.GrabFocus();
                 return;
         }
+        Lend(token);
+        _view.GrabFocus();
+    }
+
+    /// <summary>Makes the window focusable and focuses it for grant <paramref name="token"/>, withdrawn if not taken within the lease.</summary>
+    void Lend(long token)
+    {
         _app.Pin.SetFocusable(_window, true);
         _app.Pin.Focus(_window);
-        _view.GrabFocus();
         UiThread.Every(FocusGate.LeaseMs, () =>
         {
             if (!_closed && _focus.LeaseExpired(token))
@@ -231,6 +249,40 @@ sealed partial class WidgetWindow
             }
             return false;
         });
+    }
+
+    bool _menuHasKeyboard;
+
+    /// <summary>
+    /// The widget menu just opened from a physical right press, on a backend where a popup gets keys only through its parent
+    /// window (<see cref="IDesktopPin.PopupNeedsFocus"/>): that press is spent on the menu, so arrows, Enter and Esc work
+    /// in it. The page gets nothing from it: its own focus request from a right press is ignored (<see cref="TakeKeyboardFocus"/>),
+    /// the popover has the keys while it is open, and the keyboard goes back as the menu closes.
+    /// </summary>
+    /// <returns>True when the keyboard was lent (the caller waits for the window to become active before the menu maps).</returns>
+    bool LendKeyboardToMenu(long pressAt)
+    {
+        switch (_focus.RequestForMenu(Environment.TickCount64, pressAt, _window.GetVisible(), out var token))
+        {
+            case FocusDecision.Grant:
+                _menuHasKeyboard = true;
+                Lend(token);
+                return true;
+            case FocusDecision.Ignore:
+                Log.Verbose($"[{Instance}] widget menu without the keyboard: the right press is not current");
+                return false;
+            default: // Inside: the user's own click already gave the window the keyboard; it stays theirs after the menu.
+                return false;
+        }
+    }
+
+    /// <summary>The menu closed: a keyboard lent to it is taken back (the window loses it, the extension hands it back).</summary>
+    void TakeKeyboardBackFromMenu()
+    {
+        if (!_menuHasKeyboard) return;
+        _menuHasKeyboard = false;
+        _focus.Deactivated();
+        if (!_closed) _app.Pin.SetFocusable(_window, false);
     }
 
     void SelectForEdit()
