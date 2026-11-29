@@ -20,7 +20,7 @@ sealed class SingleInstance : IDisposable
     /// <param name="waitForPrevious">A restart: wait (up to <see cref="RestartWait"/>) for the old instance to exit instead of treating it as a second launch.</param>
     public SingleInstance(bool waitForPrevious = false)
     {
-        _mutex = new Mutex(true, $@"Local\{Protocol.PipeName}", out var created);
+        _mutex = Create(out var created);
         if (!created && waitForPrevious)
         {
             try { created = _mutex.WaitOne(RestartWait); }
@@ -28,6 +28,15 @@ sealed class SingleInstance : IDisposable
         }
         IsFirst = created;
     }
+
+    /// <summary>
+    /// The single-instance mutex. Windows: <c>Local\</c> (the logon session). Elsewhere a <c>Local\</c> name is scoped to the
+    /// process's session id (<c>getsid</c>), which differs between a terminal, the app menu and autostart, so a second
+    /// launch from another one started a second host on the same profile: there it is one per user across sessions.
+    /// </summary>
+    static Mutex Create(out bool created) => OperatingSystem.IsWindows()
+        ? new Mutex(true, $@"Local\{Protocol.PipeName}", out created)
+        : new Mutex(true, Protocol.PipeName, new NamedWaitHandleOptions { CurrentUserOnly = true, CurrentSessionOnly = false }, out created);
 
     public static void SignalFirst(string message)
     {
