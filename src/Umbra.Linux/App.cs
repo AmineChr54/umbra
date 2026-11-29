@@ -22,6 +22,20 @@ sealed class App : IUmbraHost
     /// <summary>Runs widget-declared commands and the user's own scripts behind the approval gate (prompt: <see cref="Dialogs.AskCommandAsync"/>).</summary>
     public CommandService Commands { get; } = new(CommandApprovals.Shared, Dialogs.AskCommandAsync, scripts: UserScripts.Shared);
 
+    /// <summary>
+    /// Webcam timelapse recordings (umbra.timelapse, permissions.camera, #363): the Core session engine with the camera
+    /// portal and GStreamer (<see cref="LinuxCamera"/>). Started only from a click on the widget, never by automation.
+    /// </summary>
+    public TimelapseService Timelapse { get; } = new(TimelapseService.DefaultRoot, () => new LinuxCamera(), LinuxCamera.RenderMp4Async,
+        cameraError: LinuxCamera.CameraError);
+
+    /// <summary>The one-time camera approval per widget id, asked with the host's own dialog after a physical left click.</summary>
+    public CameraConsent CameraConsent { get; } = new(CommandApprovals.Shared, Dialogs.AskCameraAsync);
+
+    /// <summary>Why the camera can't work on this system (no GStreamer encoder, no camera), or null: checked once, off the UI thread.</summary>
+    public Task<string?> CameraUnavailable => _cameraCheck.Value;
+    readonly Lazy<Task<string?>> _cameraCheck = new(() => Task.Run(LinuxCamera.Unavailable));
+
     /// <summary>The daily, notify-only update check (#197): Settings and the tray say when a newer release exists.</summary>
     public IUpdater Updater => _updater;
     readonly LinuxUpdater _updater;
@@ -105,7 +119,9 @@ sealed class App : IUmbraHost
         var css = Gtk.CssProvider.New();
         // 8 px: Windows 11's rounded window corner (DWMWCP_ROUND), which every widget is designed against.
         css.LoadFromString("window.umbra-widget { background: transparent; }\n" +
-            "window.umbra-widget > .umbra-frame { border-radius: 8px; background: transparent; }\n" + OverlayWindow.Css);
+            "window.umbra-widget > .umbra-frame { border-radius: 8px; background: transparent; }\n" +
+            // The timelapse's red dot (Windows: Tray.RecordingColor), top right over the page while the camera is on.
+            ".umbra-recording { background: #e81123; min-width: 10px; min-height: 10px; border-radius: 5px; margin: 6px; }\n" + OverlayWindow.Css);
         if (Gdk.Display.GetDefault() is { } display)
         {
             Gtk.StyleContext.AddProviderForDisplay(display, css, 600 /* GTK_STYLE_PROVIDER_PRIORITY_APPLICATION */);
@@ -114,6 +130,9 @@ sealed class App : IUmbraHost
         ApplyBorder();
 
         Commands.ServicesChanged += id => _ui.Post(_ => { CommandsChanged(id); SettingsChangedElsewhere(); }, null);
+        _ = Task.Run(Timelapse.PurgeLeftovers); // stills a crash or power loss left behind
+        Timelapse.Changed += (inst, state) => _ui.Post(_ => OnTimelapseChanged(inst, state), null);
+        _ = CameraUnavailable; // starts the check now, so the first click doesn't wait for it
         if (Gdk.Display.GetDefault() is { } iconDisplay)
             Gtk.IconTheme.GetForDisplay(iconDisplay).AddSearchPath(Path.Combine(AppPaths.AppDir, "icons"));
         _tray = LinuxTray.TryStart(_ui, TrayItems, () => ShowSettings());
@@ -427,7 +446,7 @@ sealed class App : IUmbraHost
     {
         if (_tray is null) return;
         var on = _windows.Count;
-        _tray.SetStatus("Umbra - " + Tray.Tooltip(on, EditMode, SafeMode, Updater.Available is not null, Commands.RunningServices().Count),
+        _tray.SetStatus("Umbra - " + Tray.Tooltip(on, EditMode, SafeMode, Updater.Available is not null, Commands.RunningServices().Count, Timelapse.TrayLabel),
             Updater.Available is not null);
         _tray.Invalidate();
     }
@@ -447,6 +466,14 @@ sealed class App : IUmbraHost
                 Label = pending == 1 ? "Update 1 widget" : $"Update {pending} widgets",
                 Click = () => _ = UpdateAllFromTrayAsync(),
             };
+            yield return TrayItem.Line();
+        }
+        if (Timelapse.ActiveInstance is { } recorder)
+        {
+            var name = Tray.MenuText(Resolve(recorder)?.Manifest.Name ?? recorder);
+            if (Timelapse.TrayLabel != "Making timelapse video")
+                yield return new TrayItem { Label = $"Stop timelapse ({name})", Click = () => Timelapse.Stop(recorder) };
+            yield return new TrayItem { Label = $"Cancel timelapse ({name})", Click = () => Timelapse.Cancel(recorder) };
             yield return TrayItem.Line();
         }
         var scripts = Commands.RunningServices();
@@ -571,6 +598,8 @@ sealed class App : IUmbraHost
     {
         Groups.Prune(Settings);
         ImageFolders.Shared.ClearExcept(Manifests.Where(m => m.Permissions.SaveImages).Select(m => m.Id));
+        // A widget that no longer declares permissions.camera (updated or removed) loses its camera approval.
+        CameraConsent.Approvals.RevokeCameraExcept(Manifests.Where(m => m.Permissions.Camera).Select(m => m.Id));
         foreach (var m in Manifests)
             foreach (var inst in Settings.Instances(m.Id))
             {
@@ -933,12 +962,29 @@ sealed class App : IUmbraHost
         RefreshEditPills();
     }
 
+    /// <summary>A timelapse started, took a still, is rendering or ended: tell its widget (red dot, events) and the tray.</summary>
+    void OnTimelapseChanged(string inst, JsonObject state)
+    {
+        if (_windows.TryGetValue(inst, out var w)) w.TimelapseChanged(state);
+        if (state["state"]?.GetValue<string>() == "idle" && state["error"]?.GetValue<string>() is { } error)
+            Log.Write($"[{inst}] timelapse stopped: {error}");
+        RefreshTray();
+    }
+
+    /// <summary>Settings' Revoke: the widget asks again next time; a recording of it is cancelled (nothing rendered).</summary>
+    public void RevokeCamera(string widgetId)
+    {
+        CameraConsent.Approvals.RevokeCamera(widgetId);
+        if (Timelapse.ActiveInstance is { } inst && InstanceId.WidgetOf(inst) == widgetId) Timelapse.Cancel(inst);
+    }
+
     public void QuitSoon() => _ = Task.Delay(300).ContinueWith(_ => _ui.Post(_ => Quit(), null));
 
     /// <summary>Closes every widget and ends the main loop.</summary>
     public void Quit()
     {
         _quitting = true;
+        Timelapse.Dispose(); // camera off, stills deleted, nothing rendered
         foreach (var id in _windows.Keys.ToList()) CloseWidget(id);
         foreach (var p in _pills) p.Close();
         foreach (var t in _tabStrips.Values) t.Close();

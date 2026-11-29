@@ -90,10 +90,15 @@ static class Tray
 {
     public const int MaxTooltip = 127;
 
-    /// <summary>"3 widgets · arranging · safe mode · update ready", cut to <see cref="MaxTooltip"/>.</summary>
-    public static string Tooltip(int widgets, bool editMode, bool safeMode, bool updateReady, int scripts = 0)
+    /// <summary>
+    /// "3 widgets · arranging · safe mode · update ready", cut to <see cref="MaxTooltip"/>; a timelapse label ("Recording
+    /// timelapse") comes first so it is never cut, as on Windows.
+    /// </summary>
+    public static string Tooltip(int widgets, bool editMode, bool safeMode, bool updateReady, int scripts = 0, string? timelapse = null)
     {
-        var parts = new List<string> { widgets == 1 ? "1 widget" : $"{widgets} widgets" };
+        var parts = new List<string>();
+        if (timelapse is not null) parts.Add(timelapse);
+        parts.Add(widgets == 1 ? "1 widget" : $"{widgets} widgets");
         if (editMode) parts.Add("arranging");
         if (safeMode) parts.Add("safe mode");
         if (scripts > 0) parts.Add(scripts == 1 ? "1 script running" : $"{scripts} scripts running");

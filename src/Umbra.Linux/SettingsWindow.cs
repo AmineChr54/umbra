@@ -256,7 +256,9 @@ sealed class SettingsWindow : ISettingsView
                 break;
 
             case "revokeCamera":
-                SendState(); // no camera on Linux: nothing is ever approved
+                // Settings can only take the camera away; it is granted by the host prompt after a click on the widget.
+                if (_app.Manifests.FirstOrDefault(w => w.Id == (S(msg, "widget") ?? "")) is { } cw) _app.RevokeCamera(cw.Id);
+                SendState();
                 break;
 
             case "pickImageFolder":
@@ -729,7 +731,7 @@ sealed class SettingsWindow : ISettingsView
                 ["hosts"] = new JsonArray(m.Permissions.Hosts.Select(h => (JsonNode?)h).ToArray()),
                 ["notifications"] = m.Permissions.Notifications,
                 ["camera"] = m.Permissions.Camera,
-                ["cameraApproved"] = false,
+                ["cameraApproved"] = m.Permissions.Camera && _app.CameraConsent.Approvals.CameraApproved(m.Id),
                 ["imageFolder"] = m.Permissions.SaveImages ? ImageFolders.Shared.Resolve(m.Id, m.Name) : null,
                 ["imageFolderPicked"] = m.Permissions.SaveImages && ImageFolders.Shared.Get(m.Id) is not null,
                 ["media"] = new JsonArray(m.Permissions.Media.Select(h => (JsonNode?)h).ToArray()),
@@ -766,7 +768,7 @@ sealed class SettingsWindow : ISettingsView
                 ["accent"] = Prefs.SystemAccent is not null,
                 ["energySaver"] = true,
                 ["runAsAdmin"] = false,
-                ["camera"] = false,
+                ["camera"] = _app.CameraUnavailable is { IsCompletedSuccessfully: true, Result: null },
                 ["fullscreen"] = _app.Pin.CanSeeFullscreen,
                 ["peek"] = _app.Pin.CanPeek,
             },

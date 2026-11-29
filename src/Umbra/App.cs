@@ -44,7 +44,8 @@ sealed class App : ApplicationContext, IUmbraHost
     }
 
     /// <summary>Webcam timelapse recordings (umbra.timelapse, permissions.camera). Started only from a widget click, never by automation.</summary>
-    public TimelapseService Timelapse { get; } = new(TimelapseService.DefaultRoot);
+    public TimelapseService Timelapse { get; } = new(TimelapseService.DefaultRoot, () => new WindowsTimelapse.Camera(),
+        WindowsTimelapse.RenderMp4Async, cameraError: WindowsTimelapse.CameraError);
 
     /// <summary>The one-time camera approval per widget (host prompt after a click; stored with the command approvals).</summary>
     public CameraConsent CameraConsent { get; } = new(CommandApprovals.Shared, name => Task.FromResult(ApprovalDialog.AskCamera(name)));
