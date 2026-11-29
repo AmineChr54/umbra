@@ -101,11 +101,24 @@ public sealed class GnomeShellTests
     public void Without_a_connector_to_pair_with_the_point_is_left_as_it_is()
     {
         GnomeShell.Output[] gdk = [new(new(0, 0, 1280, 720), "eDP-1")];
-        Assert.Equal(new Point(7, 9), GnomeShell.Map(new Point(7, 9), gdk, [new(new(0, 0, 2560, 1440), "HDMI-1")]));
-        Assert.Equal(new Point(7, 9), GnomeShell.Map(new Point(7, 9), gdk, [new(new(0, 0, 2560, 1440), "")]));
-        Assert.Equal(new Point(7, 9), GnomeShell.Map(new Point(7, 9), [new(new(0, 0, 1280, 720), null)], [new(new(0, 0, 2560, 1440), null)]));
+        Assert.Equal(new Point(7, 9), GnomeShell.Map(new Point(7, 9), gdk, [new(new(0, 0, 2560, 1440), "HDMI-1")])); // two names: lists disagree
+        // Two monitors on one side, none named: no way to pair.
+        GnomeShell.Output[] twoUnnamed = [new(new(0, 0, 1280, 720), null), new(new(1280, 0, 1280, 720), null)];
+        Assert.Equal(new Point(7, 9), GnomeShell.Map(new Point(7, 9), twoUnnamed, [new(new(0, 0, 2560, 1440), null)]));
         Assert.Equal(new Point(5000, 9), GnomeShell.Map(new Point(5000, 9), gdk, [new(new(0, 0, 2560, 1440), "eDP-1")])); // off every monitor
         Assert.Equal(new Point(7, 9), GnomeShell.Map(new Point(7, 9), [], []));
+    }
+
+    [Fact]
+    public void A_single_unnamed_monitor_still_maps_logical_to_stage()
+    {
+        // Seen in a nested GNOME 46 at scale 2: one dummy monitor, no connector from Mutter. To Do asked for x=620 and was
+        // put at stage x 620 (logical 310), half-way, because the point was left unmapped.
+        GnomeShell.Output[] gdk = [new(new(0, 0, 1440, 720), "Meta-0")];
+        GnomeShell.Output[] stage = [new(new(0, 0, 2880, 1440), "")];
+        Assert.Equal(new Point(1240, 112), GnomeShell.Map(new Point(620, 56), gdk, stage));
+        Assert.Equal(new Point(620, 56), GnomeShell.Map(new Point(1240, 112), stage, gdk));
+        Assert.Equal(new Point(1240, 112), GnomeShell.Map(new Point(620, 56), [new(new(0, 0, 1440, 720), null)], [new(new(0, 0, 2880, 1440), null)]));
     }
 
     [Theory]

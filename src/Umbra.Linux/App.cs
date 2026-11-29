@@ -68,6 +68,10 @@ sealed class App : IUmbraHost
 
     /// <summary>Copies with "start hidden" the user has not revealed yet (the toggle-widgets hotkey or tray item shows them). Not saved.</summary>
     readonly HashSet<string> _startHidden = new();
+    /// <summary>Tabs that were just switched away from: kept on screen until the incoming tab has drawn (<see cref="TabHandoverMs"/>).</summary>
+    readonly HashSet<string> _tabLeaving = new();
+    /// <summary>How long the outgoing tab stays up after the incoming one is shown: enough for its WebView to paint again.</summary>
+    const uint TabHandoverMs = 200;
     public bool SettingsOpen => _settings is { IsClosed: false };
 
     SettingsWindow? _settings;
@@ -99,9 +103,15 @@ sealed class App : IUmbraHost
         // Umbra is dark everywhere: the Settings title bar and the host dialogs follow the dark variant of the GTK theme.
         if (Gtk.Settings.GetDefault() is { } gtkSettings) gtkSettings.GtkApplicationPreferDarkTheme = true;
         var css = Gtk.CssProvider.New();
-        css.LoadFromString("window.umbra-widget { background: transparent; }\n" + OverlayWindow.Css);
+        // 8 px: Windows 11's rounded window corner (DWMWCP_ROUND), which every widget is designed against.
+        css.LoadFromString("window.umbra-widget { background: transparent; }\n" +
+            "window.umbra-widget > .umbra-frame { border-radius: 8px; background: transparent; }\n" + OverlayWindow.Css);
         if (Gdk.Display.GetDefault() is { } display)
+        {
             Gtk.StyleContext.AddProviderForDisplay(display, css, 600 /* GTK_STYLE_PROVIDER_PRIORITY_APPLICATION */);
+            Gtk.StyleContext.AddProviderForDisplay(display, _borderCss, 601);
+        }
+        ApplyBorder();
 
         Commands.ServicesChanged += id => _ui.Post(_ => { CommandsChanged(id); SettingsChangedElsewhere(); }, null);
         if (Gdk.Display.GetDefault() is { } iconDisplay)
@@ -379,8 +389,30 @@ sealed class App : IUmbraHost
     public void SaveSettings()
     {
         Prefs.Configure(Settings.General);
+        ApplyBorder();
         Settings.Save();
         RefreshTray();
+    }
+
+    readonly Gtk.CssProvider _borderCss = Gtk.CssProvider.New();
+    string? _borderShown;
+
+    /// <summary>
+    /// Settings > Appearance > Window border: the hairline Windows' DWM draws over the edge of every widget window and the tab
+    /// strip (<c>DesktopPin.RoundCorners</c>): the user's colour, #26282e by default, none when the switch is off. An outline
+    /// drawn over the page like DWM's border, so it never takes a pixel from the widget's layout.
+    /// </summary>
+    void ApplyBorder()
+    {
+        var g = Settings.General;
+        var color = !g.BorderEnabled ? null : Prefs.TryColor(g.BorderColor, out var c) && c.Length > 0 ? c : "#26282e";
+        var key = color ?? "";
+        if (key == _borderShown) return;
+        _borderShown = key;
+        _borderCss.LoadFromString(color is null
+            ? "window.umbra-tabs > box { border-color: #000; }"
+            : $"window.umbra-widget > .umbra-frame {{ outline: 1px solid {color}; outline-offset: -1px; }} " +
+              $"window.umbra-tabs > box {{ border-color: {color}; }}");
     }
 
     // ---------- tray (#191) ----------
@@ -502,7 +534,8 @@ sealed class App : IUmbraHost
     /// <summary>Whether this widget copy may be on screen: the global hide states, start hidden, its tab, and its "show only when" rules.</summary>
     bool WantVisible(string inst)
     {
-        if (ShouldHide || _startHidden.Contains(inst) || !Groups.IsShownTab(Settings, inst)) return false;
+        if (ShouldHide || _startHidden.Contains(inst)) return false;
+        if (!Groups.IsShownTab(Settings, inst)) return _tabLeaving.Contains(inst); // the outgoing tab, until the new one has drawn
         var rules = Settings.Widgets.TryGetValue(inst, out var ws) ? ws.ShowWhen : null;
         if (rules is null) return true;
         var monitors = Monitors();
@@ -1049,12 +1082,15 @@ sealed class App : IUmbraHost
         change(Settings);
         Groups.Prune(Settings);
         SaveSettings();
-        // Order matters: the outgoing tab goes first, the incoming one is placed while still hidden, and only then shown,
-        // so two tabs are never on screen together.
-        foreach (var (inst, w) in _windows) if (w.Visible && !WantVisible(inst)) w.Visible = false;
+        // The incoming tab is placed while still hidden and then shown; the outgoing one stays up until the incoming one has
+        // drawn, then goes. (Hiding it first, as on Windows, left the spot empty for a moment: an unmapped GTK window keeps
+        // no frame, so the shown WebView has to paint again, where Windows still has the window's last frame.)
+        foreach (var (inst, w) in _windows) if (w.Visible && !Groups.IsShownTab(Settings, inst)) _tabLeaving.Add(inst);
         foreach (var w in _windows.Values) w.ReapplyPlacement();
         SyncWindows();
         PushAll();
+        if (_tabLeaving.Count > 0)
+            UiThread.Every(TabHandoverMs, () => { _tabLeaving.Clear(); ApplyVisibility(); return false; });
         foreach (var id in _tabStrips.Keys.ToList()) _tabSwitchedAt[id] = Environment.TickCount64;
         TickGroups();
     }
