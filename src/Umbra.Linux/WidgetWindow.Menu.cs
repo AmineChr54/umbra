@@ -24,6 +24,19 @@ sealed partial class WidgetWindow
         _rightY = y;
     }
 
+    long _pageKeptPress = long.MinValue / 2;
+
+    /// <summary>
+    /// The page cancelled the <c>contextmenu</c> event of the current right press (umbra.js "ownMenu"): it shows its own menu.
+    /// WebKitGTK still emits <c>context-menu</c> for a cancelled event once a menu was shown before (it sends the previous one
+    /// again), which put the host menu over the page's (To Do's task menu). A page can only spend its own right press this
+    /// way; Shift+right-click always opens the host menu, the physical Shift key decides.
+    /// </summary>
+    void NotePageKeptMenu()
+    {
+        if (RecentRightPress()) _pageKeptPress = _rightPressAt;
+    }
+
     /// <summary>WebKit's context-menu signal: the default menu never shows; ours only after a real right press.</summary>
     bool OnContextMenuRequested()
     {
@@ -31,6 +44,11 @@ sealed partial class WidgetWindow
         if (!RecentRightPress()) { Log.Verbose($"[{Instance}] context menu without a recent right press: nothing shown"); return true; }
         var pressAt = _rightPressAt;
         _rightPressAt = long.MinValue / 2; // one press, one menu
+        if (_pageKeptPress == pressAt && _app.Pin.Pointer() is not { Shift: true })
+        {
+            Log.Verbose($"[{Instance}] the page kept this right-click (it cancelled contextmenu): no host menu");
+            return true;
+        }
         try { ShowMenu(pressAt); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Write($"[{Instance}] widget menu failed: {ex.Message}"); }
         return true;
@@ -59,16 +77,33 @@ sealed partial class WidgetWindow
         // A Wayland popup gets the keyboard from its parent only if the parent has it when the popup maps: lend it first and
         // pop up once the window is active (OnActiveForMenu), or after MenuFocusWaitMs without the keyboard.
         if (_app.Pin.PopupNeedsFocus && LendKeyboardToMenu(pressAt))
-            UiThread.Every(MenuFocusWaitMs, () => { if (_menu == popover && !popover.GetVisible()) popover.Popup(); return false; });
+        {
+            _menuWaiting = popover;
+            UiThread.Every(MenuFocusWaitMs, () => { PopupWaitingMenu(popover); return false; });
+        }
         else popover.Popup();
     }
 
     const uint MenuFocusWaitMs = 300;
 
+    /// <summary>The menu waiting for the lent keyboard before it maps; null once it popped up or went away.</summary>
+    Gtk.PopoverMenu? _menuWaiting;
+
     /// <summary>The window became active with the keyboard lent to the menu: the menu can map now and take it.</summary>
     void OnActiveForMenu()
     {
-        if (_menuHasKeyboard && _menu is { } m && !m.GetVisible()) m.Popup();
+        if (_menuWaiting is { } m) PopupWaitingMenu(m);
+    }
+
+    /// <summary>
+    /// Pops the waiting menu up, once. Never again after it closed: the window turns active again when a click outside
+    /// dismisses the menu, and popping it up then (with the old grab serial) left GTK swallowing every later press on the page.
+    /// </summary>
+    void PopupWaitingMenu(Gtk.PopoverMenu popover)
+    {
+        if (_menuWaiting != popover || _menu != popover) return;
+        _menuWaiting = null;
+        popover.Popup();
     }
 
     /// <summary>Removes the menu (also when the window closes).</summary>
@@ -76,6 +111,7 @@ sealed partial class WidgetWindow
     {
         if (_menu is not { } m) return;
         _menu = null;
+        _menuWaiting = null;
         try { m.Popdown(); m.Unparent(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
         _view.InsertActionGroup("menu", null);
         TakeKeyboardBackFromMenu();

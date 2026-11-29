@@ -377,6 +377,10 @@
   // Right-click opens the host's widget menu (Refresh, Options, Arrange widgets...). A page that calls preventDefault() on
   // "contextmenu" keeps its own menu; Shift+right-click always reaches the host, so the page never sees that event.
   window.addEventListener("contextmenu", (e) => { if (e.shiftKey) e.stopImmediatePropagation(); }, true);
+  // The page cancelled this right-click: it keeps it, so the host shows nothing (WebKitGTK still asks the Linux host for a
+  // menu, sending the previous one again; WebView2 doesn't ask). Never sent for Shift+right-click: the capture listener
+  // above stops it before this runs.
+  window.addEventListener("contextmenu", (e) => { if (e.defaultPrevented) post({ type: "ownMenu" }); });
 
   // Edit mode (app-wide, switched from the tray or Settings): an unlocked widget gets an outline and a corner
   // handle. The overlay covers the page, so mouse presses anywhere move the widget and its own controls don't

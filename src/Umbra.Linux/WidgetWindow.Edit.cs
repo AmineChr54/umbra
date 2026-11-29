@@ -195,6 +195,10 @@ sealed partial class WidgetWindow
                 if (_app.EditMode && _window.IsActive && Environment.TickCount64 - _escapeAt <= 500) _app.SetEditMode(false);
                 return true;
 
+            case "ownMenu":
+                NotePageKeptMenu();
+                return true;
+
             case "pointer":
                 if (PressedOnThisWindow()) SelectForEdit();
                 return true;
