@@ -107,7 +107,11 @@ sealed class App : IUmbraHost
         css.LoadFromString("window.umbra-widget { background: transparent; }\n" +
             "window.umbra-widget > .umbra-frame { border-radius: 8px; background: transparent; }\n" + OverlayWindow.Css);
         if (Gdk.Display.GetDefault() is { } display)
+        {
             Gtk.StyleContext.AddProviderForDisplay(display, css, 600 /* GTK_STYLE_PROVIDER_PRIORITY_APPLICATION */);
+            Gtk.StyleContext.AddProviderForDisplay(display, _borderCss, 601);
+        }
+        ApplyBorder();
 
         Commands.ServicesChanged += id => _ui.Post(_ => { CommandsChanged(id); SettingsChangedElsewhere(); }, null);
         if (Gdk.Display.GetDefault() is { } iconDisplay)
@@ -385,8 +389,30 @@ sealed class App : IUmbraHost
     public void SaveSettings()
     {
         Prefs.Configure(Settings.General);
+        ApplyBorder();
         Settings.Save();
         RefreshTray();
+    }
+
+    readonly Gtk.CssProvider _borderCss = Gtk.CssProvider.New();
+    string? _borderShown;
+
+    /// <summary>
+    /// Settings > Appearance > Window border: the hairline Windows' DWM draws over the edge of every widget window and the tab
+    /// strip (<c>DesktopPin.RoundCorners</c>): the user's colour, #26282e by default, none when the switch is off. An outline
+    /// drawn over the page like DWM's border, so it never takes a pixel from the widget's layout.
+    /// </summary>
+    void ApplyBorder()
+    {
+        var g = Settings.General;
+        var color = !g.BorderEnabled ? null : Prefs.TryColor(g.BorderColor, out var c) && c.Length > 0 ? c : "#26282e";
+        var key = color ?? "";
+        if (key == _borderShown) return;
+        _borderShown = key;
+        _borderCss.LoadFromString(color is null
+            ? "window.umbra-tabs > box { border-color: #000; }"
+            : $"window.umbra-widget > .umbra-frame {{ outline: 1px solid {color}; outline-offset: -1px; }} " +
+              $"window.umbra-tabs > box {{ border-color: {color}; }}");
     }
 
     // ---------- tray (#191) ----------

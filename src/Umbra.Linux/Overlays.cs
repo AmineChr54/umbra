@@ -127,7 +127,7 @@ abstract class OverlayWindow
     /// <summary>The style of every overlay; loaded once by <c>App</c>. Colours follow the default theme's surfaces and accent.</summary>
     public const string Css = """
         window.umbra-pill, window.umbra-tabs { background: transparent; }
-        window.umbra-pill > box, window.umbra-tabs > box { background: #1c1c22; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); }
+        window.umbra-pill > box { background: #1c1c22; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); }
         window.umbra-pill box { padding: 4px 6px 4px 14px; }
         window.umbra-pill label { color: #f2f2f5; font-size: 13px; }
         window.umbra-pill label.title { font-weight: 700; }
@@ -137,9 +137,13 @@ abstract class OverlayWindow
             box-shadow: none; min-height: 24px; padding: 1px 10px; font-size: 13px; font-weight: 700; }
         window.umbra-pill button:hover, window.umbra-tabs button:hover { background: #24242c; }
         window.umbra-pill button.done { background: #8b93ff; color: #0b0b10; border-color: #8b93ff; padding: 1px 16px; }
-        window.umbra-tabs box { padding: 3px; }
-        window.umbra-tabs button { min-width: 30px; min-height: 30px; padding: 0; background: transparent; border-color: transparent; }
-        window.umbra-tabs button.active { background: rgba(139,147,255,0.16); border-color: #8b93ff; }
+        /* The tab strip as Windows draws it (GroupTabs.OnPaint): a black strip with the 8 px corners and thin line of a widget
+           window, one filled 30 px cell per tab, the active one in the accent at 16 % with an accent line and an accent icon. */
+        window.umbra-tabs > box { background: #000; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); padding: 3px; }
+        window.umbra-tabs button { min-width: 30px; min-height: 30px; padding: 0; background: #111114; border: 1px solid transparent;
+            border-radius: 8px; color: #a3a7b1; font-size: 14px; font-weight: 700; }
+        window.umbra-tabs button:hover { background: #17171c; color: #f4f5f7; }
+        window.umbra-tabs button.active { background: rgba(139,147,255,0.16); border-color: #8b93ff; color: #8b93ff; }
         window.umbra-tabs button image { opacity: 0.6; }
         window.umbra-tabs button:hover image { opacity: 0.9; }
         window.umbra-tabs button.active image { opacity: 1; }
@@ -237,7 +241,7 @@ sealed class SnapGuides(App app)
 /// The host-drawn tab strip of a widget group: one button per member, attached above the visible widget so it covers none
 /// of its content (the Linux <c>GroupTabs</c>). A click shows that member; the mouse wheel steps through them.
 /// </summary>
-sealed class GroupTabs : OverlayWindow
+sealed partial class GroupTabs : OverlayWindow
 {
     readonly string _groupId;
     readonly Gtk.Box _box = Gtk.Box.New(Gtk.Orientation.Horizontal, TabStripGeometry.Gap);
@@ -275,7 +279,7 @@ sealed class GroupTabs : OverlayWindow
             var icon = App.Settings.Widgets.TryGetValue(member, out var ws) ? Groups.ChooseIcon(ws.TabIcon, ws.SuggestedTabIcon) : null;
             if ((Groups.IconPath(icon) is { } path ? LoadIcon(path) : ManifestIcon(manifest)) is { } texture)
             {
-                var image = Gtk.Image.NewFromPaintable(texture);
+                var image = Gtk.Image.NewFromPaintable(member == active ? Tint(texture, Accent) : texture);
                 image.SetPixelSize(18);
                 button.SetChild(image);
             }
@@ -302,6 +306,37 @@ sealed class GroupTabs : OverlayWindow
         if (!info.Exists || info.Length > 64 * 1024) return null;
         return LoadIcon(path) is { } t && t.GetWidth() <= 128 && t.GetHeight() <= 128 ? t : null;
     }
+
+    /// <summary>The default theme's accent, as the strip's CSS uses it.</summary>
+    static readonly (byte R, byte G, byte B) Accent = (0x8b, 0x93, 0xff);
+
+    /// <summary>
+    /// The icon in one colour, its own alpha kept: what Windows' strip does to the active tab's icon (a colour matrix to the
+    /// accent). Tab icons are light grey on transparent, so only the shape matters.
+    /// </summary>
+    static Gdk.Texture Tint(Gdk.Texture texture, (byte R, byte G, byte B) c)
+    {
+        int w = texture.GetWidth(), h = texture.GetHeight();
+        var down = Gdk.TextureDownloader.New(texture);
+        down.SetFormat(Gdk.MemoryFormat.B8g8r8a8Premultiplied);
+        using var src = down.DownloadBytes(out var stride);
+        var data = g_bytes_get_data(src.Handle.DangerousGetHandle(), out var size);
+        var px = new byte[(int)size];
+        System.Runtime.InteropServices.Marshal.Copy(data, px, 0, px.Length);
+        for (var y = 0; y < h; y++)
+            for (int i = y * (int)stride, end = i + w * 4; i < end; i += 4)
+            {
+                var a = px[i + 3];
+                px[i] = (byte)(c.B * a / 255);
+                px[i + 1] = (byte)(c.G * a / 255);
+                px[i + 2] = (byte)(c.R * a / 255);
+            }
+        using var bytes = GLib.Bytes.New(px);
+        return Gdk.MemoryTexture.New(w, h, Gdk.MemoryFormat.B8g8r8a8Premultiplied, bytes, stride);
+    }
+
+    [System.Runtime.InteropServices.LibraryImport("libglib-2.0.so.0")]
+    private static partial IntPtr g_bytes_get_data(IntPtr bytes, out nuint size);
 
     static Gdk.Texture? LoadIcon(string path)
     {
