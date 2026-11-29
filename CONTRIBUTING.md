@@ -138,7 +138,7 @@ Pick an issue from the [roadmap board](https://github.com/users/AmineChr54/proje
 
 ## Working on the Linux port
 
-The Linux version (KDE Plasma 6, GNOME 46+) is a preview tracked in epic [#172](https://github.com/AmineChr54/umbra/issues/172). **Read the epic first**: it holds the design (repo layout, dependencies, the Windows to Linux mapping) and the ordered child issues (#173 to #200). The Linux host is `src/Umbra.Linux` (GTK 4 + WebKitGTK 6), with its packaging, GNOME Shell extension and test harness in `linux/`. What works today is listed in the README ([Linux (preview)](README.md#linux-preview)); still open are the Flatpak (#196) and the issues the epic lists after it.
+The Linux version (KDE Plasma 6, GNOME 46+) is a preview tracked in epic [#172](https://github.com/AmineChr54/umbra/issues/172). **Read the epic first**: it holds the design (repo layout, dependencies, the Windows to Linux mapping) and the ordered child issues (#173 to #200). The Linux host is `src/Umbra.Linux` (GTK 4 + WebKitGTK 6), with its packaging, GNOME Shell extension and test harness in `linux/`. What works today is listed in the README ([Linux (preview)](README.md#linux-preview)); the Flatpak is built by `linux/flatpak/build.sh` and tested by `linux/test/flatpak.sh`.
 
 **Dev setup on Ubuntu (GNOME):**
 
