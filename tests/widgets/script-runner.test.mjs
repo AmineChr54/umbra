@@ -227,3 +227,46 @@ test("organize keeps a valid schedule and drops a broken one", () => {
   const org = O.normalize({ meta: { a: { schedule: { every: 5 } }, b: { schedule: { every: -1 } } } });
   assert.deepEqual(org.meta, { a: { schedule: { every: 5 } } });
 });
+
+// ---------- logtools.js ----------
+const L = createRequire(import.meta.url)("../../widgets/script-runner/logtools.js");
+
+test("logtools: numberIn", () => {
+  assert.equal(L.numberIn("Free: 41.5 GB"), 41.5);
+  assert.equal(L.numberIn("C: 1,234,567 bytes"), 1234567);
+  assert.equal(L.numberIn("Temperatur 41,5 °C"), 41.5);
+  assert.equal(L.numberIn("-3 errors"), -3);
+  assert.equal(L.numberIn("v2 build"), null); // a number glued to a word is not one
+  assert.equal(L.numberIn("no digits"), null);
+  assert.equal(L.numberIn(""), null);
+});
+
+test("logtools: sparkPoints", () => {
+  assert.equal(L.sparkPoints([1], 100, 20), "");
+  assert.equal(L.sparkPoints([0, 10], 100, 20), "2.0,18.0 98.0,2.0");
+  assert.equal(L.sparkPoints([5, 5, 5], 100, 20), "2.0,10.0 50.0,10.0 98.0,10.0");
+});
+
+test("logtools: diffLines and foldDiff", () => {
+  const d = L.diffLines("a\nb\nc\nd", "a\nB\nc\nd\ne\n");
+  assert.deepEqual(d.lines.map((l) => l.op + l.text), [" a", "-b", "+B", " c", " d", "+e"]);
+  assert.equal(d.skipped, 0);
+  assert.deepEqual(L.diffLines("", "x").lines, [{ op: "+", text: "x" }]);
+  assert.deepEqual(L.diffLines("same\r\n", "same").lines, [{ op: " ", text: "same" }]);
+  const many = Array.from({ length: 20 }, (_, k) => `l${k}`);
+  const changed = many.slice(); changed[10] = "X";
+  const f = L.foldDiff(L.diffLines(many.join("\n"), changed.join("\n")).lines, 1);
+  assert.deepEqual(f.map((l) => (l.op === "…" ? `…${l.count}` : l.op + l.text)), ["…9", " l9", "-l10", "+X", " l11", "…8"]);
+  const big = Array.from({ length: 500 }, (_, k) => `${k}`).join("\n");
+  assert.equal(L.diffLines(big, big).skipped, 200);
+});
+
+test("logtools: errors and matches", () => {
+  assert.equal(L.isErrorLine("ERROR: disk full"), true);
+  assert.equal(L.isErrorLine("Could not connect"), true);
+  assert.equal(L.isErrorLine("0 failures"), false); // not the whole word "failure"
+  assert.equal(L.isErrorLine("all fine"), false);
+  assert.deepEqual(L.splitMatches("Foo bar foo", "foo"), [{ text: "Foo", hit: true }, { text: " bar ", hit: false }, { text: "foo", hit: true }]);
+  assert.deepEqual(L.splitMatches("abc", ""), [{ text: "abc", hit: false }]);
+  assert.deepEqual(L.splitMatches("aaa", "aa"), [{ text: "aa", hit: true }, { text: "a", hit: false }]);
+});

@@ -245,3 +245,50 @@ body.resizing, body.resizing * { cursor: row-resize !important; user-select: non
 .menu-btns { display: flex; justify-content: flex-end; gap: 6px; padding: 4px 4px 2px; }
 .plain { height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: none; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
 .plain:hover { background: var(--surface-3); color: var(--text); }
+
+/* ---------- reading tools: find, errors only, what changed ---------- */
+
+.copy.tool[hidden] { display: none; }
+.copy.tool.on { background: var(--accent-soft); color: var(--accent-strong); }
+.lbar { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.lbar[hidden] { display: none; }
+.lq { flex: 1; min-width: 0; height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 12px; outline: none; }
+.lq:focus { border-color: var(--accent); }
+.lq::placeholder { color: var(--text-3); }
+.lcount { flex: none; font-size: 11px; color: var(--text-3); }
+.log mark { border-radius: 2px; background: rgba(245,213,71,0.3); color: inherit; }
+.log mark.cur { background: #f5d547; color: #000; }
+.log .d-add { color: var(--up); }
+.log .d-del { color: #ff8a8e; }
+.log .d-same { color: var(--text-2); }
+
+/* ---------- the trend under the big line ---------- */
+
+.trend { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.trend[hidden] { display: none; }
+.spark { width: 100%; height: 34px; overflow: visible; }
+.spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.trend-range { font-size: 10.5px; color: var(--text-3); }
+
+/* ---------- group runs ---------- */
+
+.sec-run { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--accent-strong); }
+.sec-stop { flex: none; height: 20px; padding: 0 8px; border: 1px solid rgba(255,138,142,0.35); border-radius: 10px; background: rgba(255,138,142,0.12); color: #ff8a8e; font: inherit; font-size: 10.5px; font-weight: 600; cursor: pointer; }
+.sec-stop:hover { background: rgba(255,138,142,0.22); }
+
+/* ---------- layouts: only the scripts, or one big button ---------- */
+
+body[data-layout="list"] .split, body[data-layout="list"] .out { display: none; }
+body[data-layout="list"] .list { flex: 1 1 auto; max-height: none; padding-bottom: 14px; }
+body[data-layout="button"] .head, body[data-layout="button"] .list,
+body[data-layout="button"] .split, body[data-layout="button"] .out { display: none; }
+.solo { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 18px 22px; }
+.solo[hidden] { display: none; }
+.solo-name { font-family: var(--font-display); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.solo-sub { font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.solo-sub.bad { color: #ff8a8e; } .solo-sub.warn { color: #ffb454; } .solo-sub.live { color: var(--up); }
+.solo-big { font-family: var(--font-display); font-size: 40px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.solo-big:empty { display: none; }
+.solo-ctl { margin-top: 8px; }
+.solo-ctl .go { height: 40px; min-width: 120px; border-radius: 20px; font-size: 14px; }
+.solo-ctl .switch { transform: scale(1.35); transform-origin: left center; }

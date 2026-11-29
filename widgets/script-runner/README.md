@@ -143,6 +143,13 @@ the PC slept through happens once when it is back, never several times. Schedule
 marked *Ask before running*. A script that keeps running has *Start automatically* in Settings instead, and one that runs as
 administrator only ever runs on a click. While any script has a schedule, the widget keeps running when it is hidden.
 
+## Run a group in order
+
+Right-click a section's header (a group, *Pinned* or *No group*) > **Run all in order**, or **Run in order, stop at a
+failure**. Its scripts run one after another, top to bottom; the header shows *2/5 · Test* and a **Stop** button that ends
+the running script and the rest. Scripts that keep running, switches and scripts that run as administrator are left out.
+One notification at the end says how far it got (the scripts in it don't send their own).
+
 ## Reading the results
 
 - Terminal colours (from npm, pytest, git, winget...) show as colours in the output; Copy copies the plain text.
@@ -150,6 +157,17 @@ administrator only ever runs on a click. While any script has a schedule, the wi
   stopped; taller took longer. A run that took over twice its usual time (and over 5 s) says *slower than usual*.
 - The notification for a script (see **Notify me**) has **Run again** (not for one that runs as administrator) and
   **Show output** buttons.
+- The output panel's tools: **Find** (magnifier, or Ctrl+F; Enter and Shift+Enter go to the next and previous match),
+  **only the error lines** (stderr, and lines with *error*, *failed*, *warning*, *exception*...), and **what changed** since
+  the run before (+ added, − removed lines; long unchanged stretches folded).
+- With **Show the last output line big** on, a number in that line (e.g. `41.5 GB`) is also drawn as a trend line over
+  the last runs.
+
+## Layouts
+
+**Layout** (options): *Scripts and their output* (the default), *Scripts only* (a compact launcher; everything else works
+the same), or *One big button*: the selected script's name, status, big line and trend with a large Run button (or its
+switch). Right-click the big button to pick which script it shows.
 
 ## Options
 

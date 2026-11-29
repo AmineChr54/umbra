@@ -4,9 +4,9 @@
   "name": "Script Runner",
   "description": "Run your own PowerShell, Python or Bash scripts from the desktop: ones that finish (with exit code, time and output) and ones that keep running, like a tunnel or a server. Add them in Settings, give them a name, and press Run.",
   "author": "AmineChr54",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "category": "developer",
-  "changelog": "Schedules: right-click a script > Schedule… to run it every N minutes or at a time on chosen weekdays (several scripts, each its own). Terminal colours in the output, the last runs as small bars on each row, a note when a run is slower than usual, and Run again / Show output buttons on notifications.",
+  "changelog": "Run a whole group in order (right-click its header), optionally stopping at the first failure. Find in the output (Ctrl+F), show only the error lines, or what changed since the run before. A trend line under the big line, and two new layouts: scripts only, or one big button.",
   "platforms": ["windows"],
   "manifestVersion": 1,
   "entry": "index.html",
@@ -21,6 +21,12 @@
   },
   "options": {
     "title": { "label": "Title", "type": "text", "default": "Scripts" },
+    "layout": { "label": "Layout", "type": "select", "default": "full",
+                "choices": [
+                  { "value": "full", "label": "Scripts and their output" },
+                  { "value": "list", "label": "Scripts only (a compact launcher)" },
+                  { "value": "button", "label": "One big button (right-click it to pick the script)" }
+                ] },
     "notify": { "label": "Notify me", "type": "select", "default": "fail",
                 "choices": [
                   { "value": "never", "label": "Never" },
@@ -37,7 +43,7 @@
     "everyMinutes": { "label": "Run it every (minutes)", "type": "number", "default": 15, "min": 1, "max": 1440, "step": 1 },
     "runOnStart": { "label": "Also run it when the widget starts", "type": "toggle", "default": false },
     "bigLine": { "label": "Show the last output line big", "type": "toggle", "default": false,
-                 "hint": "For one-number dashboards: the last non-empty line of stdout becomes the headline." },
+                 "hint": "For one-number dashboards: the last non-empty line of stdout becomes the headline, with a trend line of the numbers it showed." },
     "outputLines": { "label": "Lines of output to show", "type": "number", "default": 40, "min": 5, "max": 200, "step": 5 }
   }
 }

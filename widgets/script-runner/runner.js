@@ -115,7 +115,16 @@ async function loadState() {
   clearMarks = ui && ui.cleared && typeof ui.cleared === "object" && !Array.isArray(ui.cleared) ? ui.cleared : {};
   listHeight = ui && Number.isFinite(ui.listHeight) && ui.listHeight > 0 ? ui.listHeight : 0;
   org = Org.normalize(await umbra.store.get("org", {}));
+  const sr = await umbra.store.get("series", {});
+  series = {};
+  if (sr && typeof sr === "object" && !Array.isArray(sr)) for (const [id, pts] of Object.entries(sr)) {
+    if (Array.isArray(pts)) series[id] = pts.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).slice(-SERIES_MAX);
+  }
 }
+/** id -> [[at, value]]: the number on the last line of each good run, for the trend line under the big line. */
+let series = {};
+const SERIES_MAX = 100;
+const saveSeries = () => umbra.store.set("series", series).catch(() => {});
 const saveResults = () => umbra.store.set("results", results).catch((e) => console.error("Script Runner: could not save", e));
 const saveUi = () => umbra.store.set("ui", { selected, cleared: clearMarks, listHeight }).catch(() => {});
 const saveOrg = () => umbra.store.set("org", org).catch((e) => console.error("Script Runner: could not save", e));
@@ -150,6 +159,8 @@ function listMax() {
 const clampList = (h) => Math.round(Math.min(Math.max(h, LIST_MIN), listMax()));
 /** Applies the chosen height (or the stylesheet's default), clamped to what fits now; the saved choice is kept for a bigger window. */
 function fitSplit() {
+  // Only the scripts (or the single button): the list takes all the room.
+  if (layout() !== "full") { listEl.style.maxHeight = ""; return; }
   // The default is the stylesheet's 190 px, clamped the same way, so a short widget keeps its output too.
   listEl.style.maxHeight = `${clampList(listHeight || LIST_DEFAULT)}px`;
 }
@@ -234,25 +245,37 @@ function clearOutput() {
 }
 
 function remember(id, entry) {
-  // Only the newest run keeps its output; older ones keep the facts, so the store stays small.
-  const older = (results[id] || []).slice(0, HISTORY - 1).map(({ stdout, stderr, ...rest }) => rest);
+  // The newest run keeps its output and the one before keeps its stdout (for "what changed"); older ones keep the
+  // facts, so the store stays small.
+  const older = (results[id] || []).slice(0, HISTORY - 1)
+    .map(({ stdout, stderr, ...rest }, k) => (k === 0 && typeof stdout === "string" ? { ...rest, stdout } : rest));
   results[id] = [entry, ...older];
   saveResults();
+  if (entry.kind === "ok") {
+    const v = LogTools.numberIn(lastLine(entry.stdout));
+    if (v !== null) { series[id] = [...(series[id] || []), [entry.at, v]].slice(-SERIES_MAX); saveSeries(); }
+  }
 }
 
 // ---------- notifications ----------
 
 /** A toast when a script fails (or finishes, by the option). Needs "Allow notifications" for this widget in Settings. */
 function notify(c, text, failed) {
-  const mode = String(opts().notify || "fail");
-  if (mode === "never" || (mode === "fail" && !failed) || typeof umbra.notify !== "function") return;
+  // A script that is part of a group run says nothing itself; the group run sends one toast at the end.
+  if (chain && chain.ids.includes(c.id)) return;
   // Buttons: run it again (never one that runs as administrator: that needs a click on the widget) and show its output.
   const actions = [];
   if (typeof umbra.onNotificationAction === "function") {
     if (!admin(c)) actions.push({ id: "again", label: keeps(c) ? "Start again" : "Run again" });
     actions.push({ id: "show", label: "Show output" });
   }
-  umbra.notify({ title: nameOf(c), body: text, tag: toastTag(c), ...(actions.length ? { actions } : {}) }).catch(() => { /* switched off, or rate limited */ });
+  toast(nameOf(c), text, failed, toastTag(c), actions);
+}
+/** Shows a toast if the "Notify me" option wants one for this outcome. */
+function toast(title, body, failed, tag, actions = []) {
+  const mode = String(opts().notify || "fail");
+  if (mode === "never" || (mode === "fail" && !failed) || typeof umbra.notify !== "function") return;
+  umbra.notify({ title, body, tag, ...(actions.length ? { actions } : {}) }).catch(() => { /* switched off, or rate limited */ });
 }
 /** A toast's tag names its script (cut to Umbra's 64 characters); a button click finds the script by it. */
 const toastTag = (c) => `script-${c.id}`.slice(0, 64);
@@ -457,7 +480,7 @@ function autoId() {
 }
 
 function updateKeepAlive() {
-  umbra.keepAlive?.(!!autoTimer || running.size > 0);
+  umbra.keepAlive?.(!!autoTimer || running.size > 0 || !!chain);
 }
 
 const sessionStart = Date.now();
@@ -635,9 +658,59 @@ function sectionDot(items) {
 
 function sectionHtml(s) {
   const dot = sectionDot(s.all);
+  // While the section runs in order: "2/5 · Test" and a Stop button.
+  const run = chain && chain.key === s.key
+    ? `<span class="sec-run num">${chain.i + 1}/${chain.ids.length} · ${esc(nameOf(commands.find((c) => c.id === chain.ids[chain.i]) || { id: "" }))}</span>`
+      + `<button type="button" class="sec-stop" data-act="chainStop" title="Stop the group run" aria-label="Stop the group run">Stop</button>`
+    : "";
   return `<div class="sec${s.collapsed ? " closed" : ""}" data-section="${esc(s.key)}" role="button" tabindex="0" aria-expanded="${!s.collapsed}">
     ${ICON_CHEVRON}${s.color ? `<span class="sec-color tint-${s.color}"></span>` : ""}<span class="sec-name">${esc(s.title)}</span>
-    <span class="sec-n num">${s.count}</span>${dot ? `<span class="dot ${dot}"></span>` : ""}</div>`;
+    <span class="sec-n num">${s.count}</span>${run}${dot && !run ? `<span class="dot ${dot}"></span>` : ""}</div>`;
+}
+
+// ---------- group runs (right-click a section > Run all in order) ----------
+// The section's scripts that finish run one after another, optionally stopping at the first that doesn't end well.
+// Scripts that keep running, switches and scripts that run as administrator (they need a click right before) are
+// left out. One group run at a time; Stop ends the running script and the rest.
+
+let chain = null; // { key, title, ids, i, stopOnFail, cancelled }
+const chainable = (c) => !keeps(c) && !admin(c) && !isSwitch(c);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function runChain(key, stopOnFail) {
+  if (chain) return;
+  const sec = sections.find((s) => s.key === key);
+  if (!sec) return;
+  const ids = sec.all.filter(chainable).map((c) => c.id);
+  if (!ids.length) return;
+  const skipped = sec.all.length - ids.length;
+  chain = { key, title: sec.title || String(opts().title || "Scripts"), ids, i: 0, stopOnFail, cancelled: false };
+  updateKeepAlive();
+  let failed = null, done = 0;
+  for (let k = 0; k < ids.length && !chain.cancelled; k++) {
+    chain.i = k;
+    render();
+    await runScript(ids[k]);
+    while (running.has(ids[k])) await sleep(300); // it was already running (started by hand): wait for that run
+    done++;
+    const r = lastRun(ids[k]);
+    if (stopOnFail && !chain.cancelled && (!r || r.kind !== "ok")) { failed = { id: ids[k], r }; break; }
+  }
+  const { title, cancelled } = chain;
+  chain = null;
+  updateKeepAlive();
+  render();
+  const c = failed && commands.find((x) => x.id === failed.id);
+  const why = failed ? `stopped at ${nameOf(c || { id: failed.id })}${failed.r?.exitCode != null ? ` (exit ${failed.r.exitCode})` : ""}` : cancelled ? "stopped" : "all done";
+  toast(title, `${done} of ${ids.length} ran, ${why}.${skipped ? ` ${skipped} skipped (they keep running, are switches or run as administrator).` : ""}`.slice(0, 200),
+    !!failed || cancelled, `chain-${key}`.slice(0, 64));
+}
+
+function stopChain() {
+  if (!chain) return;
+  chain.cancelled = true;
+  stopScript(chain.ids[chain.i]);
+  render();
 }
 
 function renderList() {
@@ -653,20 +726,27 @@ function renderList() {
 }
 
 /** One script row; `sec` is its section, `groupColor` maps group ids to their colours. */
-function rowHtml(c, sec, groupColor) {
-  const s = subtitle(c), b = button(c), sw = isSwitch(c), m = Org.metaOf(org, c.id);
-  let control = `<button class="go ${b.cls}" data-act="${b.act}" data-cmd="${esc(c.id)}" ${b.disabled ? "disabled" : ""}>${b.label}</button>`;
+/** The Run/Stop button, the switch, or "Run it" + Cancel while it asks first (rows and the single-button layout). */
+function controlHtml(c) {
+  const b = button(c);
   if (confirming && confirming.id === c.id) {
     const yes = confirming.act === "flip" ? (switchState(c).on ? "Turn off" : "Turn on") : "Run it";
-    control = `<span class="confirm"><button class="go yes" data-act="yes" data-cmd="${esc(c.id)}">${yes}</button>`
+    return `<span class="confirm"><button class="go yes" data-act="yes" data-cmd="${esc(c.id)}">${yes}</button>`
       + `<button class="no" data-act="no" data-cmd="${esc(c.id)}" title="Cancel" aria-label="Cancel"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button></span>`;
-  } else if (sw) {
+  }
+  if (isSwitch(c)) {
     const st = switchState(c);
     const busy = running.has(c.id) || (keeps(c) && !!services.get(c.id)?.restarting);
     const label = `${nameOf(c)}: ${st.on ? "on" : st.on === false ? "off" : "unknown"}`;
-    control = `<button class="switch${st.on ? " on" : ""}${st.on === null ? " unknown" : ""}${busy ? " busy" : ""}" role="switch" aria-checked="${st.on === true}"
+    return `<button class="switch${st.on ? " on" : ""}${st.on === null ? " unknown" : ""}${busy ? " busy" : ""}" role="switch" aria-checked="${st.on === true}"
       aria-label="${esc(label)}" title="${esc(label)}" data-act="flip" data-cmd="${esc(c.id)}" ${busy || (keeps(c) && st.on && !canStop) ? "disabled" : ""}><span class="knob"></span></button>`;
   }
+  return `<button class="go ${b.cls}" data-act="${b.act}" data-cmd="${esc(c.id)}" ${b.disabled ? "disabled" : ""}>${b.label}</button>`;
+}
+
+function rowHtml(c, sec, groupColor) {
+  const s = subtitle(c), sw = isSwitch(c), m = Org.metaOf(org, c.id);
+  const control = controlHtml(c);
   const tags = `${keeps(c) && !sw ? '<span class="tag">keeps running</span>' : ""}${admin(c) ? '<span class="tag">admin</span>' : ""}${scheduleTag(c)}`;
   // Its own colour tints the row; a coloured group marks the rows without one by their left edge.
   const gc = !m.color && m.group && !m.pinned ? groupColor.get(m.group) : "";
@@ -735,9 +815,91 @@ function linkify(text) {
 function rich(text) {
   return Ansi.lines(text).map((pieces) => {
     const line = pieces.map((p) => p.text).join("");
-    if (line.startsWith("[Umbra] ")) return `<span class="dim">${esc(line)}</span>`;
-    return pieces.map((p) => (p.cls ? `<span class="${p.cls}">${linkify(p.text)}</span>` : linkify(p.text))).join("");
+    if (line.startsWith("[Umbra] ")) return `<span class="dim">${hl(line, false)}</span>`;
+    return pieces.map((p) => (p.cls ? `<span class="${p.cls}">${hl(p.text)}</span>` : hl(p.text))).join("");
   }).join("\n");
+}
+
+/** Escaped text with the search marked (Find in the output); links stay clickable where no match cuts them. */
+function hl(text, links = true) {
+  const q = view.find ? view.q : "";
+  return LogTools.splitMatches(text, q).map((p) => (p.hit ? `<mark>${esc(p.text)}</mark>` : links ? linkify(p.text) : esc(p.text))).join("");
+}
+
+// ---------- reading tools: find, errors only, what changed ----------
+
+/** The output panel's tools (not saved): find (and what), only error lines, what changed since the run before. */
+const view = { find: false, q: "", cur: 0, errors: false, diff: false };
+const findBtn = $("t-find"), errBtn = $("t-err"), diffBtn = $("t-diff"), lbarEl = $("lbar"), lqEl = $("lq");
+const ICON_FIND = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2l3.3 3.3"/></svg>';
+const ICON_ERR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.6l5.6 10H2.4z"/><path d="M8 6.6v2.8M8 11.3v.1"/></svg>';
+const ICON_DIFF = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v5M2.5 5.5h5M8.5 11.5h5"/></svg>';
+findBtn.innerHTML = ICON_FIND; errBtn.innerHTML = ICON_ERR; diffBtn.innerHTML = ICON_DIFF;
+
+function setTool(btn, on) { btn.classList.toggle("on", on); btn.setAttribute("aria-pressed", on); }
+function openFind() {
+  view.find = true; lbarEl.hidden = false; setTool(findBtn, true);
+  lqEl.focus(); lqEl.select();
+  renderOutput();
+}
+function closeFind() {
+  view.find = false; view.q = ""; view.cur = 0; lqEl.value = ""; lbarEl.hidden = true; setTool(findBtn, false);
+  renderOutput();
+}
+findBtn.addEventListener("click", () => (view.find ? closeFind() : openFind()));
+errBtn.addEventListener("click", () => { view.errors = !view.errors; if (view.errors) view.diff = false; renderOutput(); });
+diffBtn.addEventListener("click", () => { view.diff = !view.diff; if (view.diff) view.errors = false; renderOutput(); });
+lqEl.addEventListener("input", () => { view.q = lqEl.value; view.cur = 0; renderOutput(); jumpTo(0); });
+lqEl.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeFind(); findBtn.focus(); }
+  else if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); jumpTo(view.cur + (e.shiftKey ? -1 : 1)); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); jumpTo(view.cur - 1); }
+});
+
+/** Marks the current match and says "3 of 12"; called after every redraw of the log. */
+function paintMarks() {
+  const marks = logEl.querySelectorAll("mark");
+  if (view.cur >= marks.length) view.cur = 0;
+  marks.forEach((m, k) => m.classList.toggle("cur", k === view.cur));
+  $("lcount").textContent = !view.q ? "" : marks.length ? `${view.cur + 1} of ${marks.length}` : "none";
+}
+function jumpTo(k) {
+  const marks = logEl.querySelectorAll("mark");
+  if (!marks.length) { paintMarks(); return; }
+  view.cur = (k + marks.length) % marks.length;
+  paintMarks();
+  marks[view.cur].scrollIntoView({ block: "nearest" });
+}
+
+/** The error lines of a run: stderr, and stdout lines that look like an error or a warning. */
+function errorsHtml(r) {
+  const out = Ansi.strip(r.stdout).split(/\r?\n/).filter(LogTools.isErrorLine);
+  const err = Ansi.strip(r.stderr).split(/\r?\n/).filter((l) => l.trim());
+  if (!out.length && !err.length) return '<span class="dim">No error or warning lines.</span>';
+  return [...out.map((l) => hl(l)), ...err.map((l) => `<span class="err">${hl(l)}</span>`)].join("\n");
+}
+
+/** What changed in stdout since the run before (kept from 1.10.0 on), unchanged stretches folded. */
+function diffHtml(c, r) {
+  const prev = (results[c.id] || [])[1];
+  if (!prev || typeof prev.stdout !== "string") return '<span class="dim">No earlier output to compare with yet: the run before this one keeps its output from now on.</span>';
+  const d = LogTools.diffLines(Ansi.strip(prev.stdout), Ansi.strip(r.stdout));
+  if (!d.lines.some((l) => l.op !== " ")) return '<span class="dim">Same output as the run before.</span>';
+  const html = LogTools.foldDiff(d.lines).map((l) => l.op === "…" ? `<span class="dim">… ${l.count} unchanged line${l.count > 1 ? "s" : ""}</span>`
+    : l.op === "+" ? `<span class="d-add">+ ${hl(l.text)}</span>` : l.op === "-" ? `<span class="d-del">- ${hl(l.text)}</span>` : `<span class="d-same">  ${hl(l.text)}</span>`).join("\n");
+  return (d.skipped ? `<span class="dim">(only the last ${LogTools.MAX_DIFF} lines compared)</span>\n` : "") + html;
+}
+
+/** The trend under the big line: the numbers from this script's last lines, oldest on the left. */
+function drawTrend(id, wrap, line, range) {
+  const pts = (series[id] || []).slice(-40);
+  const on = !!opts().bigLine && pts.length >= 2;
+  wrap.hidden = !on;
+  if (!on) return;
+  const values = pts.map((p) => p[1]);
+  line.setAttribute("points", LogTools.sparkPoints(values, 300, 34));
+  const fmt = (v) => v.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  range.textContent = `${fmt(Math.min(...values))} – ${fmt(Math.max(...values))} · ${values.length} runs`;
 }
 
 /** Rewrite the log only when it changed, so a hover, a click or a text selection in it survives the once-a-second refresh. */
@@ -746,6 +908,7 @@ function setLog(html) {
   if (html === logHtml) return;
   logHtml = html;
   logEl.innerHTML = html;
+  paintMarks();
 }
 
 async function copy(text) {
@@ -775,6 +938,11 @@ function flash(btn, ok) {
 function renderOutput() {
   const c = commands.find((x) => x.id === selected);
   bigEl.hidden = true;
+  $("trend").hidden = true;
+  // Find works on any output; "errors only" and "what changed" on a finished run.
+  findBtn.hidden = errBtn.hidden = diffBtn.hidden = true;
+  setTool(errBtn, false); setTool(diffBtn, false);
+  if (layout() === "button") renderSolo();
   $("out-meta").textContent = outMeta();
   copyText = "";
   if (!c) {
@@ -801,6 +969,7 @@ function renderOutput() {
     if (atBottom || first) logEl.scrollTop = logEl.scrollHeight;
     copyBtn.hidden = !copyText;
     clearBtn.hidden = !t.text;
+    findBtn.hidden = !copyText && !view.find;
     renderHistory(keeps(c) ? null : c);
     return;
   }
@@ -815,16 +984,27 @@ function renderOutput() {
     return;
   }
   const out = trimLines(r.stdout, n), err = trimLines(r.stderr, Math.max(3, Math.floor(n / 4)));
+  const hasText = !!(String(r.stdout || "").trim() || String(r.stderr || "").trim());
+  findBtn.hidden = !hasText && !view.find;
+  errBtn.hidden = !hasText;
+  diffBtn.hidden = !String(r.stdout || "").trim();
+  setTool(errBtn, view.errors && !errBtn.hidden);
+  setTool(diffBtn, view.diff && !diffBtn.hidden);
   let html = "";
   if (r.note) html += `<span class="note">${esc(r.note)}</span>\n`;
-  if (out.text) html += rich(out.text) + (out.cut ? `\n<span class="dim">... ${out.cut} more line${out.cut > 1 ? "s" : ""}</span>` : "") + "\n";
-  if (err.text) html += `<span class="err">${rich(err.text)}</span>` + (err.cut ? `\n<span class="dim">... ${err.cut} more error line${err.cut > 1 ? "s" : ""}</span>` : "") + "\n";
-  if (!out.text && !err.text && !r.note) html = `<span class="dim">${r.cleared ? "Output cleared." : "(no output)"}</span>`;
+  if (view.diff && !diffBtn.hidden) html += diffHtml(c, r);
+  else if (view.errors && !errBtn.hidden) html += errorsHtml(r);
+  else {
+    if (out.text) html += rich(out.text) + (out.cut ? `\n<span class="dim">... ${out.cut} more line${out.cut > 1 ? "s" : ""}</span>` : "") + "\n";
+    if (err.text) html += `<span class="err">${rich(err.text)}</span>` + (err.cut ? `\n<span class="dim">... ${err.cut} more error line${err.cut > 1 ? "s" : ""}</span>` : "") + "\n";
+    if (!out.text && !err.text && !r.note) html = `<span class="dim">${r.cleared ? "Output cleared." : "(no output)"}</span>`;
+  }
   setLog(html);
   copyText = Ansi.strip([r.stdout, r.stderr].filter((s) => s && s.trim()).join("\n"));
   copyBtn.hidden = !copyText;
   clearBtn.hidden = !copyText && !r.note;
   if (opts().bigLine && r.kind === "ok" && lastLine(r.stdout)) { bigEl.textContent = lastLine(r.stdout); bigEl.hidden = false; }
+  drawTrend(c.id, $("trend"), $("spark-line"), $("trend-range"));
   renderHistory(c);
 }
 
@@ -841,10 +1021,56 @@ function renderHistory(c) {
   }).join("");
 }
 
+// ---------- layouts ----------
+// "full": the scripts and the output (as always). "list": only the scripts, a compact launcher. "button": the selected
+// script as one big button with its headline and trend; right-click it to pick another script.
+
+const layout = () => (opts().layout === "list" || opts().layout === "button" ? opts().layout : "full");
+const soloEl = $("solo");
+
+function renderSolo() {
+  const c = commands.find((x) => x.id === selected && !isCheck(x)) || rowCommands()[0];
+  if (!c) {
+    $("solo-name").textContent = "No scripts yet";
+    $("solo-sub").textContent = "Add one in Settings: My widgets, Script Runner.";
+    $("solo-big").textContent = ""; $("solo-ctl").innerHTML = ""; $("solo-trend").hidden = true;
+    return;
+  }
+  const s = subtitle(c), r = lastRun(c.id);
+  $("solo-name").textContent = nameOf(c);
+  const sub = $("solo-sub");
+  sub.textContent = s.text; sub.className = `solo-sub num ${s.cls}`;
+  $("solo-big").textContent = opts().bigLine && r && r.kind === "ok" ? lastLine(r.stdout) : "";
+  drawTrend(c.id, $("solo-trend"), $("solo-spark-line"), $("solo-trend-range"));
+  const ctl = controlHtml(c);
+  if ($("solo-ctl").dataset.html !== ctl) { $("solo-ctl").innerHTML = ctl; $("solo-ctl").dataset.html = ctl; }
+  soloEl.dataset.id = c.id;
+}
+
+soloEl.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-act]");
+  if (btn) onActClick(btn);
+});
+soloEl.addEventListener("contextmenu", (e) => {
+  if (umbra.settings?.editMode) return;
+  e.preventDefault();
+  cancelConfirm();
+  openCtx("solo", soloEl.dataset.id || "", e.clientX, e.clientY);
+});
+
+/** The single-button layout's menu: which script it shows. */
+function soloMenu(current) {
+  return '<div class="menu-label">Show</div>' + `<div class="menu-groups">${rowCommands().map((c) =>
+    opt("pick", esc(nameOf(c)), { sel: c.id === current, data: ` data-id="${esc(c.id)}"` })).join("")}</div>`;
+}
+
 /** The search box shows once there are enough scripts to look for one (or while it holds a search). */
 const SEARCH_FROM = 8;
 
 function render() {
+  const lay = layout();
+  if (document.body.dataset.layout !== lay) document.body.dataset.layout = lay;
+  soloEl.hidden = lay !== "button";
   $("title").textContent = String(opts().title || "Scripts");
   const shown = rowCommands().length;
   $("count").textContent = shown ? `${shown} script${shown > 1 ? "s" : ""}` : "";
@@ -865,6 +1091,7 @@ function tick() {
     if (c) row.querySelector(".sub").textContent = subtitle(c).text;
   }
   $("out-meta").textContent = outMeta();
+  if (layout() === "button") renderSolo();
   poll();
 }
 
@@ -880,7 +1107,7 @@ function askFirst(c, act) {
   clearTimeout(confirmTimer);
   confirmTimer = setTimeout(cancelConfirm, CONFIRM_MS);
   render();
-  listEl.querySelector(`.row[data-id="${CSS.escape(c.id)}"] .yes`)?.focus({ preventScroll: true });
+  document.querySelector(`[data-act="yes"][data-cmd="${CSS.escape(c.id)}"]`)?.focus({ preventScroll: true });
 }
 function cancelConfirm() {
   if (!confirming) return;
@@ -908,22 +1135,25 @@ function select(id) {
   selected = id; live = null; saveUi(); render(); poll();
 }
 
+/** A click on a Run/Stop button, a switch, or "Run it"/Cancel (in a row or the single-button layout). */
+function onActClick(btn) {
+  const name = btn.dataset.act, id = btn.dataset.cmd;
+  if (name === "chainStop") stopChain();
+  else if (name === "no") cancelConfirm();
+  else if (name === "yes") {
+    // A double-click on Run would otherwise land on "Run it" at once.
+    if (!confirming || confirming.id !== id || Date.now() - confirming.at < CONFIRM_GUARD_MS) return;
+    const what = confirming.act;
+    confirming = null; clearTimeout(confirmTimer);
+    act(what, id, true);
+  } else if (name) act(name, id);
+}
+
 listEl.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-act]");
+  if (btn) { onActClick(btn); return; }
   const sec = e.target.closest(".sec");
   if (sec) { toggleSection(sec.dataset.section); return; }
-  const btn = e.target.closest("[data-act]");
-  if (btn) {
-    const name = btn.dataset.act, id = btn.dataset.cmd;
-    if (name === "no") cancelConfirm();
-    else if (name === "yes") {
-      // A double-click on Run would otherwise land on "Run it" at once.
-      if (!confirming || confirming.id !== id || Date.now() - confirming.at < CONFIRM_GUARD_MS) return;
-      const what = confirming.act;
-      confirming = null; clearTimeout(confirmTimer);
-      act(what, id, true);
-    } else if (name) act(name, id);
-    return;
-  }
   const row = e.target.closest(".row");
   if (row) select(row.dataset.id);
 });
@@ -935,7 +1165,7 @@ function toggleSection(key) {
 }
 listEl.addEventListener("keydown", (e) => {
   const sec = e.target.closest?.(".sec");
-  if (sec && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggleSection(sec.dataset.section); }
+  if (sec && !e.target.closest("button") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggleSection(sec.dataset.section); }
 });
 
 // ---------- search ----------
@@ -991,11 +1221,16 @@ function sectionMenu(key) {
   const others = sections.filter((s) => !s.headless && s.key !== key);
   const allOthersClosed = others.length > 0 && others.every((s) => Org.isCollapsed(org, s.key));
   const fold = others.length ? (allOthersClosed ? opt("expandAll", "Expand all", { sel: null }) : opt("collapseOthers", "Collapse the others", { sel: null })) : "";
-  if (!g) return fold || opt("collapse", Org.isCollapsed(org, key) ? "Expand" : "Collapse", { sel: null });
+  const sec = sections.find((x) => x.key === key);
+  const n = sec ? sec.all.filter(chainable).length : 0;
+  const runs = chain ? (chain.key === key ? opt("chainStop", "Stop the group run", { sel: null, cls: "danger" }) : "")
+    : n ? opt("chainAll", "Run all in order", { sel: null, hint: `${n}` }) + opt("chainStrict", "Run in order, stop at a failure", { sel: null }) : "";
+  if (!g) return [runs, runs && SEP, fold || opt("collapse", Org.isCollapsed(org, key) ? "Expand" : "Collapse", { sel: null })].join("");
   const i = org.groups.indexOf(g);
   return [
     `<input class="menu-input" data-input="rename" type="text" maxlength="${Org.NAME_MAX}" value="${esc(g.name)}" aria-label="Group name" spellcheck="false" autocomplete="off">`,
     swatches(g.color || ""), SEP,
+    runs, runs && SEP,
     i > 0 ? opt("up", "Move up", { sel: null }) : "",
     i < org.groups.length - 1 ? opt("down", "Move down", { sel: null }) : "",
     fold, SEP,
@@ -1086,7 +1321,7 @@ function placeCtx() {
 function openCtx(kind, id, x, y) {
   ctxFor = { kind, id };
   ctxAt = { x, y };
-  ctxEl.innerHTML = kind === "row" ? rowMenu(commands.find((c) => c.id === id)) : sectionMenu(id);
+  ctxEl.innerHTML = kind === "row" ? rowMenu(commands.find((c) => c.id === id)) : kind === "solo" ? soloMenu(id) : sectionMenu(id);
   ctxEl.hidden = false;
   placeCtx();
   const rename = ctxEl.querySelector('[data-input="rename"]');
@@ -1106,6 +1341,11 @@ function closeCtx() {
 function ctxAction(name, el) {
   const f = ctxFor;
   if (!f) return;
+  if (f.kind === "solo") {
+    closeCtx();
+    if (name === "pick") select(el.dataset.id);
+    return;
+  }
   if (f.kind === "row") {
     const id = f.id, m = Org.metaOf(org, id);
     if (name === "schedule") {
@@ -1134,7 +1374,9 @@ function ctxAction(name, el) {
   }
   const key = f.id;
   closeCtx();
-  if (name === "up" || name === "down") setOrg(Org.moveGroup(org, key, name === "up" ? -1 : 1));
+  if (name === "chainAll" || name === "chainStrict") runChain(key, name === "chainStrict");
+  else if (name === "chainStop") stopChain();
+  else if (name === "up" || name === "down") setOrg(Org.moveGroup(org, key, name === "up" ? -1 : 1));
   else if (name === "deleteGroup") setOrg(Org.deleteGroup(org, key));
   else if (name === "collapse") toggleSection(key);
   else if (name === "collapseOthers" || name === "expandAll") {
@@ -1321,6 +1563,8 @@ listEl.addEventListener("click", (e) => { if (justSorted) { e.stopImmediatePropa
 const drawnIds = () => sections.flatMap((s) => s.items.map((c) => c.id));
 document.addEventListener("keydown", (e) => {
   if (umbra.settings?.editMode || e.defaultPrevented) return; // the arrow keys move the widget while editing the layout
+  // Ctrl+F: find in the output (also from the search box).
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f" && layout() === "full" && ctxEl.hidden) { e.preventDefault(); openFind(); return; }
   const typing = e.target.closest?.("input, textarea");
   if (typing || !ctxEl.hidden) return;
   if (e.key === "Escape") { cancelConfirm(); return; }

@@ -21,12 +21,33 @@
       <div class="out-head">
         <span class="out-name" id="out-name"></span>
         <span class="out-meta num" id="out-meta"></span>
+        <button class="copy tool" id="t-find" type="button" title="Find in the output (Ctrl+F)" aria-label="Find in the output" aria-pressed="false" hidden></button>
+        <button class="copy tool" id="t-err" type="button" title="Only the error lines" aria-label="Only the error lines" aria-pressed="false" hidden></button>
+        <button class="copy tool" id="t-diff" type="button" title="What changed since the run before" aria-label="What changed since the run before" aria-pressed="false" hidden></button>
         <button class="copy" id="clear" type="button" title="Clear output" aria-label="Clear output" hidden></button>
         <button class="copy" id="copy" type="button" title="Copy output" aria-label="Copy output" hidden></button>
       </div>
+      <div class="lbar" id="lbar" hidden>
+        <input class="lq" id="lq" type="text" placeholder="Find in the output" aria-label="Find in the output" autocomplete="off" spellcheck="false">
+        <span class="lcount num" id="lcount"></span>
+      </div>
       <div class="big num" id="big" hidden></div>
+      <div class="trend" id="trend" hidden>
+        <svg class="spark" viewBox="0 0 300 34" preserveAspectRatio="none" aria-hidden="true"><polyline id="spark-line" points=""/></svg>
+        <span class="trend-range num" id="trend-range"></span>
+      </div>
       <pre class="log" id="log" tabindex="0"></pre>
       <div class="history" id="history" hidden></div>
+    </section>
+    <section class="solo" id="solo" data-no-drag hidden>
+      <div class="solo-name" id="solo-name"></div>
+      <div class="solo-sub num" id="solo-sub"></div>
+      <div class="solo-big num" id="solo-big"></div>
+      <div class="trend solo-trend" id="solo-trend" hidden>
+        <svg class="spark" viewBox="0 0 300 34" preserveAspectRatio="none" aria-hidden="true"><polyline id="solo-spark-line" points=""/></svg>
+        <span class="trend-range num" id="solo-trend-range"></span>
+      </div>
+      <div class="solo-ctl" id="solo-ctl"></div>
     </section>
     <div class="menu ctx" id="ctx" role="menu" data-no-drag hidden></div>
   </main>
@@ -34,6 +55,7 @@
   <script src="https://umbra.local/shared/umbra.js"></script>
   <script src="schedule.js"></script>
   <script src="ansi.js"></script>
+  <script src="logtools.js"></script>
   <script src="organize.js"></script>
   <script src="runner.js"></script>
 </body>
