@@ -291,4 +291,41 @@ public class UpdatesTests
     [InlineData(System.Runtime.InteropServices.Architecture.X86, null)]
     public void LinuxArch_names_the_published_tarballs(System.Runtime.InteropServices.Architecture a, string? expected) =>
         Assert.Equal(expected, Updates.LinuxArch(a));
+
+    static readonly DateTime T0 = new(2026, 11, 29, 12, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public void CheckDue_first_check_is_due_at_once() => Assert.True(Updates.CheckDue(T0, null, null, 0));
+
+    [Fact]
+    public void CheckDue_hourly_after_a_success()
+    {
+        Assert.False(Updates.CheckDue(T0.AddMinutes(59), T0, null, 0));
+        Assert.True(Updates.CheckDue(T0.AddMinutes(60), T0, null, 0));
+        // Asleep for a day: due as soon as it wakes (wall clock, not a timer that pauses in sleep).
+        Assert.True(Updates.CheckDue(T0.AddDays(1), T0, null, 0));
+    }
+
+    [Fact]
+    public void CheckDue_retries_soon_after_a_failure_then_backs_off()
+    {
+        // Offline at sign-in: the first failure is retried after 2 minutes, not a day later.
+        Assert.False(Updates.CheckDue(T0.AddMinutes(1), null, T0, 1));
+        Assert.True(Updates.CheckDue(T0.AddMinutes(2), null, T0, 1));
+        Assert.False(Updates.CheckDue(T0.AddMinutes(14), null, T0, 3));
+        Assert.True(Updates.CheckDue(T0.AddMinutes(15), null, T0, 3));
+        Assert.False(Updates.CheckDue(T0.AddMinutes(59), null, T0, 99)); // capped at one hour
+        Assert.True(Updates.CheckDue(T0.AddMinutes(60), null, T0, 99));
+        // A failure after an older success still uses the retry wait.
+        Assert.True(Updates.CheckDue(T0.AddMinutes(2), T0.AddHours(-3), T0, 1));
+        // A success after an older failure: hourly again.
+        Assert.False(Updates.CheckDue(T0.AddMinutes(10), T0, T0.AddHours(-1), 4));
+    }
+
+    [Fact]
+    public void CheckDue_a_clock_set_back_checks_now()
+    {
+        Assert.True(Updates.CheckDue(T0.AddHours(-2), T0, null, 0));
+        Assert.True(Updates.CheckDue(T0.AddHours(-2), null, T0, 1));
+    }
 }

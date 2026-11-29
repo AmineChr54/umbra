@@ -13,6 +13,25 @@ public sealed record ReleaseInfo(string Version, string PageUrl, string AssetNam
 /// </summary>
 public static partial class Updates
 {
+    /// <summary>While Umbra runs, how long after a successful check the next one is due (app release and widget catalog).</summary>
+    public static readonly TimeSpan CheckInterval = TimeSpan.FromHours(1);
+
+    /// <summary>After failed checks in a row (offline at sign-in, a flaky network), the waits before trying again.</summary>
+    static readonly TimeSpan[] RetryAfter = [TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(30), TimeSpan.FromHours(1)];
+
+    /// <summary>
+    /// Whether an automatic check is due now. Times are wall-clock UTC, so a PC that slept is due as soon as it wakes
+    /// (a timer that only counts awake time could wait days). Never checked: due. Last attempt failed: due after the
+    /// retry wait for <paramref name="failures"/> failures in a row. Otherwise due <see cref="CheckInterval"/> after the last success.
+    /// </summary>
+    public static bool CheckDue(DateTime nowUtc, DateTime? lastOkUtc, DateTime? lastFailUtc, int failures)
+    {
+        if (lastOkUtc is null && lastFailUtc is null) return true;
+        if (lastFailUtc is { } f && (lastOkUtc is not { } ok || f > ok))
+            return nowUtc - f >= RetryAfter[Math.Clamp(failures, 1, RetryAfter.Length) - 1] || nowUtc < f; // a clock set back: try now
+        return nowUtc - lastOkUtc!.Value >= CheckInterval || nowUtc < lastOkUtc.Value;
+    }
+
     public const string ReleasesApi = "https://api.github.com/repos/AmineChr54/umbra/releases/latest";
     const string DownloadPrefix = "/AmineChr54/umbra/releases/download/";
 

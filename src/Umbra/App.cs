@@ -195,6 +195,8 @@ sealed class App : ApplicationContext, IUmbraHost
     {
         Log.Verbose($"Refreshing widgets after {trigger}");
         foreach (var w in _windows.Values) w.RefreshData();
+        // An update check that is due (asleep past the hour, or the last one failed while offline) runs now too.
+        _ = Updater.CheckIfDueAsync();
     }
 
     // SystemEvents raises these on its own thread, and a clock change often sends several in a row: coalesce them on the UI thread.
@@ -667,8 +669,10 @@ sealed class App : ApplicationContext, IUmbraHost
     /// </summary>
     void UpdateTrayStatus()
     {
-        _tray.Text = Tray.Tooltip(_windows.Count, EditMode, SafeMode, Updater.Available is not null, Timelapse.TrayLabel, Commands.RunningServices().Count);
-        Color? badge = Timelapse.Recording ? Tray.RecordingColor : Updater.Available is not null ? Tray.UpdateColor : null;
+        // App and widget updates alike get the badge: one click on the tray's Update now covers both.
+        var anyUpdate = UpdateSummary() is not null;
+        _tray.Text = Tray.Tooltip(_windows.Count, EditMode, SafeMode, anyUpdate, Timelapse.TrayLabel, Commands.RunningServices().Count);
+        Color? badge = Timelapse.Recording ? Tray.RecordingColor : anyUpdate ? Tray.UpdateColor : null;
         if (badge == _badge) return;
         _badge = badge;
         var old = _badgedIcon;
@@ -719,14 +723,22 @@ sealed class App : ApplicationContext, IUmbraHost
         menu.Items.Clear();
         _tray.Text = Updater.Progress is { } dl ? $"Umbra - downloading update {dl}%"
             : Updater.Ready && Updater.Available is { } ready ? $"Umbra - restart to update to v{ready.Version}" : "Umbra";
-        if (Updater.Available is { } up)
+        // One item for everything: the app update and the widget updates in one click (UpdateEverythingAsync).
+        if (UpdateSummary() is { } summary)
         {
-            var label = Updater.Installing ? $"Updating to v{up.Version}..."
-                : Updater.Progress is { } pct ? $"Downloading update v{up.Version} ({pct}%)"
-                : Updater.Ready ? $"Restart to update to v{up.Version}" : $"Update Umbra to v{up.Version}";
-            var item = menu.Items.Add(label, null, async (_, _) =>
+            var up = Updater.Available;
+            var label = UpdatingEverything ? "Updating..."
+                : up is not null && Updater.Installing ? $"Updating to v{up.Version}..."
+                : up is not null && Updater.Progress is { } pct ? $"Downloading update v{up.Version} ({pct}%)"
+                : up is not null && Updater.Ready && WidgetUpdateCount == 0 ? $"Restart to update to v{up.Version}"
+                : $"Update now ({summary})";
+            var item = menu.Items.Add(Tray.MenuText(label), null, async (_, _) =>
             {
-                try { await Updater.InstallAsync(); }
+                try
+                {
+                    var r = await UpdateEverythingAsync(p => PackageInstall.ConfirmNewAccess(null, p));
+                    if (Updater.Available is null || AppPaths.IsPortable) ShowTrayMessage(UpdateResultText(r), r.Failed.Count == 0 ? ToolTipIcon.Info : ToolTipIcon.Warning);
+                }
                 catch (Exception ex)
                 {
                     Log.Write($"Update failed: {ex.Message}");
@@ -734,26 +746,8 @@ sealed class App : ApplicationContext, IUmbraHost
                 }
             });
             item.Font = _trayBold ??= new Font(menu.Font, FontStyle.Bold);
-            item.Enabled = !Updater.Installing;
+            item.Enabled = !Updater.Installing && !UpdatingEverything;
             menu.Items.Add(new ToolStripSeparator());
-        }
-        if (Settings.General.CheckForUpdates && WidgetUpdateCount is > 0 and var pending)
-        {
-            menu.Items.Add(pending == 1 ? "Update 1 widget" : $"Update {pending} widgets", null, async (_, _) =>
-            {
-                try
-                {
-                    var r = await UpdateAllWidgetsAsync();
-                    var text = r.Failed.Count == 0 ? $"Updated {r.Updated.Count} widget(s)"
-                        : $"Updated {r.Updated.Count}, failed: {string.Join(", ", r.Failed.Select(f => f.Id))}";
-                    ShowTrayMessage(text, r.Failed.Count == 0 ? ToolTipIcon.Info : ToolTipIcon.Warning);
-                }
-                catch (Exception ex)
-                {
-                    Log.Write($"Widget update failed: {ex.Message}");
-                    ShowTrayMessage($"Widget update failed: {ex.Message}", ToolTipIcon.Error);
-                }
-            });
         }
         if (Timelapse.ActiveInstance is { } recorder)
         {
@@ -1087,11 +1081,88 @@ sealed class App : ApplicationContext, IUmbraHost
     /// <summary>How many installed community widgets have a newer catalog version, judged against the last fetched catalog.</summary>
     public int WidgetUpdateCount => _catalogSeen is null ? 0 : Community.Outdated(_catalogSeen, Manifests).Count;
 
-    /// <summary>The automatic check: refreshes the catalog quietly (offline is fine) so the tray count stays current.</summary>
-    public async Task CheckWidgetUpdatesAsync()
+    /// <summary>
+    /// The automatic check: refreshes the catalog quietly so the tray and Settings' Update now count stay current.
+    /// False when it couldn't be fetched (offline), so the update check tries again soon.
+    /// </summary>
+    public async Task<bool> CheckWidgetUpdatesAsync()
     {
-        try { _catalogSeen = await Community.FetchCatalogAsync(); }
-        catch (Exception ex) { Log.Write($"Widget update check failed: {ex.Message}"); }
+        try { _catalogSeen = await Community.FetchCatalogAsync(); return true; }
+        catch (Exception ex) { Log.Write($"Widget update check failed: {ex.Message}"); return false; }
+    }
+
+    /// <summary>An update check finished: the tray item, its badge and Settings' button follow.</summary>
+    public void UpdatesChanged()
+    {
+        BuildTrayMenu();
+        UpdateTrayStatus();
+    }
+
+    /// <summary>"Updated 3 widgets", "Updated 2 widgets; Notes skipped: its new access wasn't allowed", "Everything is up to date".</summary>
+    public static string UpdateResultText(UpdateAllResult r)
+    {
+        var done = r.Updated.Count == 0 ? (r.Failed.Count == 0 ? "Everything is up to date" : "")
+            : r.Updated.Count == 1 ? "Updated 1 widget" : $"Updated {r.Updated.Count} widgets";
+        var failed = string.Join("; ", r.Failed.Select(f => f.Error.StartsWith("skipped") ? $"{f.Id} {f.Error}" : $"{f.Id} failed: {f.Error}"));
+        return string.Join("; ", new[] { done, failed }.Where(s => s.Length > 0));
+    }
+
+    /// <summary>True while <see cref="UpdateEverythingAsync"/> runs (Settings shows "Updating...").</summary>
+    public bool UpdatingEverything { get; private set; }
+
+    /// <summary>What one "Update now" covers: the app update (if any) and the widget updates, e.g. "Umbra v1.23.0 + 3 widgets".</summary>
+    public string? UpdateSummary()
+    {
+        var parts = new List<string>();
+        if (Updater.Available is { } a) parts.Add($"Umbra v{a.Version}");
+        if (Settings.General.CheckForUpdates && WidgetUpdateCount is > 0 and var n) parts.Add(n == 1 ? "1 widget" : $"{n} widgets");
+        return parts.Count == 0 ? null : string.Join(" + ", parts);
+    }
+
+    /// <summary>
+    /// The one-click update (Settings' purple button, the tray): every widget update first (no restart needed), then the
+    /// app update, which restarts Umbra. A widget update that asks for new access is never applied silently:
+    /// <paramref name="confirm"/> shows the host-drawn review, and a declined one is skipped (it keeps offering the
+    /// update). Portable copies don't self-update: their app part opens the release page instead.
+    /// </summary>
+    public async Task<UpdateAllResult> UpdateEverythingAsync(Func<Community.PendingInstall, bool> confirm, Action<int, int, string>? progress = null)
+    {
+        if (UpdatingEverything || _updatingAll) throw new InvalidOperationException("Already updating");
+        UpdatingEverything = true;
+        _updatingAll = true;
+        SettingsChangedElsewhere();
+        UpdateAllResult result;
+        try
+        {
+            try { _catalogSeen = await Community.FetchCatalogAsync(); }
+            catch (Exception ex) when (Updater.Available is not null) { Log.Write($"Catalog fetch before updating failed: {ex.Message}"); }
+            var outdated = _catalogSeen is null ? new List<JsonNode>() : Community.Outdated(_catalogSeen, Manifests);
+            result = await Community.UpdateAllAsync(outdated, async entry =>
+            {
+                var id = entry["id"]?.GetValue<string>() ?? "";
+                using var pending = await Community.PrepareAsync(entry);
+                // Host-drawn, so neither a page nor this flow can accept new access on the user's behalf.
+                if (pending.NeedsApproval && !confirm(pending))
+                    throw new InvalidOperationException("skipped: its new access wasn't allowed");
+                CloseWidget(id);
+                pending.Commit();
+            }, progress);
+            if (result.Updated.Count > 0 || result.Failed.Count > 0) ReloadWidgets(); // also reopens a widget whose update failed
+        }
+        finally
+        {
+            _updatingAll = false;
+            UpdatingEverything = false;
+            BuildTrayMenu();
+            UpdateTrayStatus();
+            SettingsChangedElsewhere();
+        }
+        if (Updater.Available is { } rel)
+        {
+            if (AppPaths.IsPortable) WebHost.OpenExternal(rel.PageUrl);
+            else await Updater.InstallAsync(); // restarts Umbra
+        }
+        return result;
     }
 
     /// <summary>
