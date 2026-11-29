@@ -227,66 +227,12 @@ static class Dialogs
             buttons.SetMarginTop(6);
             var allow = Gtk.Button.NewWithLabel("Allow");
             var deny = Gtk.Button.NewWithLabel("Deny");
-            // Allow stays sensitive for GTK and only looks disabled until armed: a button that turns sensitive while the pointer rests
-            // on it is not re-picked by GTK, so a click without moving the mouse went nowhere (#368). The arming rule is ours, below.
-            allow.SetOpacity(0.45);
-            allow.SetFocusable(false); // never reached by Tab + Space: only a pointer that came onto it arms it
             buttons.Append(allow);
             buttons.Append(deny);
             box.Append(buttons);
             win.SetChild(box);
 
-            var shownAt = Environment.TickCount64;
-            bool inside = false, sawOutside = false, armed = false;
-            long armedAt = long.MaxValue, allowPressAt = long.MinValue;
-            // Tracked on the window, so the rule doesn't depend on the button's own crossing events.
-            void Track(double x, double y)
-            {
-                inside = allow.ComputeBounds(win, out var b) && x >= b.GetX() && y >= b.GetY()
-                    && x < b.GetX() + b.GetWidth() && y < b.GetY() + b.GetHeight();
-                if (!inside) sawOutside = true;
-            }
-            var winMotion = Gtk.EventControllerMotion.New();
-            winMotion.OnEnter += (_, e) => Track(e.X, e.Y);
-            winMotion.OnMotion += (_, e) => Track(e.X, e.Y);
-            // A leave (also the crossing GTK sends when a press on Allow grabs the pointer) means "not inside" until a motion says
-            // otherwise; arming is latched, so this never disarms a click in progress (review of #396).
-            winMotion.OnLeave += (_, _) => { inside = false; sawOutside = true; };
-            win.AddController(winMotion);
-            UiThread.Every(40, () =>
-            {
-                if (tcs.Task.IsCompleted) return false;
-                // Once armed it stays armed: the press itself makes GTK send crossing and motion events that must not disarm it mid-click.
-                if (!armed && sawOutside && inside && Environment.TickCount64 - shownAt >= 900)
-                {
-                    armed = true;
-                    armedAt = Environment.TickCount64;
-                    allow.SetOpacity(1);
-                }
-                if (Environment.TickCount64 - shownAt >= 120_000) { tcs.TrySetResult(false); win.Destroy(); return false; }
-                return true;
-            });
-            // When the press on Allow began (capture phase, before the button's own gesture): a click already in flight when Allow
-            // armed (pressed before, released after) must not count.
-            var allowPress = Gtk.GestureClick.New();
-            allowPress.SetButton(0);
-            allowPress.SetPropagationPhase(Gtk.PropagationPhase.Capture);
-            allowPress.OnPressed += (_, _) => allowPressAt = Environment.TickCount64;
-            allow.AddController(allowPress);
-            allow.OnClicked += (_, _) =>
-            {
-                if (!armed || allowPressAt < armedAt) return; // not armed yet, or pressed before it armed
-                tcs.TrySetResult(true); win.Destroy();
-            };
-            deny.OnClicked += (_, _) => { tcs.TrySetResult(false); win.Destroy(); };
-            win.OnCloseRequest += (_, _) => { tcs.TrySetResult(false); return false; };
-            var keys = Gtk.EventControllerKey.New();
-            keys.OnKeyPressed += (_, e) =>
-            {
-                if (e.Keyval != 0xff1b /* Escape */) return false;
-                tcs.TrySetResult(false); win.Destroy(); return true;
-            };
-            win.AddController(keys);
+            Arm(win, allow, deny, tcs);
             win.SetDefaultWidget(deny);
             win.Present();
             deny.GrabFocus();
@@ -295,6 +241,118 @@ static class Dialogs
             return allowed;
         }
         finally { _open = false; }
+    }
+
+    /// <summary>
+    /// "Allow this widget to use your camera?" (the Linux <c>ApprovalDialog.AskCamera</c>), the one-time approval of
+    /// <c>CameraConsent</c>. Deny is the default and Esc; Allow is armed like the command prompt's. No answer in 2 minutes is a refusal.
+    /// </summary>
+    public static async Task<bool> AskCameraAsync(string widgetName)
+    {
+        if (_open) return false;
+        _open = true;
+        try
+        {
+            var tcs = new TaskCompletionSource<bool>();
+            var win = Gtk.Window.New();
+            win.SetTitle("Umbra: allow this widget to use your camera?");
+            win.SetResizable(false);
+            win.SetDefaultSize(480, -1);
+            var box = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
+            box.SetMarginTop(18); box.SetMarginBottom(16); box.SetMarginStart(18); box.SetMarginEnd(18);
+            var heading = Gtk.Label.New($"The widget \"{Clean(widgetName, 40)}\" wants to record timelapses with your webcam.");
+            heading.AddCssClass("title-4");
+            heading.SetXalign(0);
+            heading.SetWrap(true);
+            heading.SetMaxWidthChars(56);
+            var detail = Gtk.Label.New("Umbra takes the photos itself and saves the video on this computer; the widget never sees the camera or the photos, "
+                + "and nothing is sent anywhere. Recording only starts when you click the widget, a red dot shows on the widget "
+                + "while the camera is on, and it stops after 12 hours. You can revoke this in Settings > My widgets.");
+            detail.SetXalign(0);
+            detail.SetWrap(true);
+            detail.SetMaxWidthChars(56);
+            var buttons = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+            buttons.SetHalign(Gtk.Align.End);
+            buttons.SetMarginTop(6);
+            var allow = Gtk.Button.NewWithLabel("Allow");
+            var deny = Gtk.Button.NewWithLabel("Deny");
+            buttons.Append(allow);
+            buttons.Append(deny);
+            box.Append(heading);
+            box.Append(detail);
+            box.Append(buttons);
+            win.SetChild(box);
+            Arm(win, allow, deny, tcs);
+            win.SetDefaultWidget(deny);
+            win.Present();
+            deny.GrabFocus();
+            return await tcs.Task;
+        }
+        finally { _open = false; }
+    }
+
+    /// <summary>
+    /// The arming rule of an Allow button that grants something (a command, the camera): Allow works only 900 ms after the
+    /// box appeared and once the pointer, having been off the button since then, is on it; a press that began before it armed
+    /// does not count; Deny, Esc, closing and 2 minutes without an answer refuse. Completes <paramref name="tcs"/>.
+    /// </summary>
+    static void Arm(Gtk.Window win, Gtk.Button allow, Gtk.Button deny, TaskCompletionSource<bool> tcs)
+    {
+        // Allow stays sensitive for GTK and only looks disabled until armed: a button that turns sensitive while the pointer rests
+        // on it is not re-picked by GTK, so a click without moving the mouse went nowhere (#368). The arming rule is ours, below.
+        allow.SetOpacity(0.45);
+        allow.SetFocusable(false); // never reached by Tab + Space: only a pointer that came onto it arms it
+        var shownAt = Environment.TickCount64;
+        bool inside = false, sawOutside = false, armed = false;
+        long armedAt = long.MaxValue, allowPressAt = long.MinValue;
+        // Tracked on the window, so the rule doesn't depend on the button's own crossing events.
+        void Track(double x, double y)
+        {
+            inside = allow.ComputeBounds(win, out var b) && x >= b.GetX() && y >= b.GetY()
+                && x < b.GetX() + b.GetWidth() && y < b.GetY() + b.GetHeight();
+            if (!inside) sawOutside = true;
+        }
+        var winMotion = Gtk.EventControllerMotion.New();
+        winMotion.OnEnter += (_, e) => Track(e.X, e.Y);
+        winMotion.OnMotion += (_, e) => Track(e.X, e.Y);
+        // A leave (also the crossing GTK sends when a press on Allow grabs the pointer) means "not inside" until a motion says
+        // otherwise; arming is latched, so this never disarms a click in progress (review of #396).
+        winMotion.OnLeave += (_, _) => { inside = false; sawOutside = true; };
+        win.AddController(winMotion);
+        UiThread.Every(40, () =>
+        {
+            if (tcs.Task.IsCompleted) return false;
+            // Once armed it stays armed: the press itself makes GTK send crossing and motion events that must not disarm it mid-click.
+            if (!armed && sawOutside && inside && Environment.TickCount64 - shownAt >= 900)
+            {
+                armed = true;
+                armedAt = Environment.TickCount64;
+                allow.SetOpacity(1);
+            }
+            if (Environment.TickCount64 - shownAt >= 120_000) { tcs.TrySetResult(false); win.Destroy(); return false; }
+            return true;
+        });
+        // When the press on Allow began (capture phase, before the button's own gesture): a click already in flight when Allow
+        // armed (pressed before, released after) must not count.
+        var allowPress = Gtk.GestureClick.New();
+        allowPress.SetButton(0);
+        allowPress.SetPropagationPhase(Gtk.PropagationPhase.Capture);
+        allowPress.OnPressed += (_, _) => allowPressAt = Environment.TickCount64;
+        allow.AddController(allowPress);
+        allow.OnClicked += (_, _) =>
+        {
+            if (!armed || allowPressAt < armedAt) return; // not armed yet, or pressed before it armed
+            tcs.TrySetResult(true); win.Destroy();
+        };
+        deny.OnClicked += (_, _) => { tcs.TrySetResult(false); win.Destroy(); };
+        win.OnCloseRequest += (_, _) => { tcs.TrySetResult(false); return false; };
+        var keys = Gtk.EventControllerKey.New();
+        keys.OnKeyPressed += (_, e) =>
+        {
+            if (e.Keyval != 0xff1b /* Escape */) return false;
+            tcs.TrySetResult(false); win.Destroy(); return true;
+        };
+        win.AddController(keys);
     }
 
     /// <summary>A message with only an OK button.</summary>

@@ -1,0 +1,13 @@
+{
+  "id": "camera-widget",
+  "name": "Camera widget (camera test)",
+  "description": "Test only: starts a short timelapse when linux/test/camera.sh clicks it, and tries without a click when asked. Never installed.",
+  "author": "Umbra tests",
+  "version": "1.0.0",
+  "manifestVersion": 1,
+  "entry": "index.html",
+  "width": 300,
+  "height": 160,
+  "defaultPosition": { "x": 400, "y": 300 },
+  "permissions": { "hosts": [], "camera": true }
+}

@@ -35,6 +35,12 @@ static unsafe partial class DBus
     private static partial uint g_bus_watch_name_on_connection(IntPtr conn, string name, int flags,
         delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr, void> appeared, delegate* unmanaged<IntPtr, IntPtr, IntPtr, void> vanished, IntPtr data, IntPtr free);
     [LibraryImport(Gio)] private static partial IntPtr g_dbus_connection_get_unique_name(IntPtr conn);
+    [LibraryImport(Gio, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial IntPtr g_dbus_connection_call_with_unix_fd_list_sync(IntPtr conn, string dest, string path, string iface, string method,
+        IntPtr parameters, IntPtr replyType, int flags, int timeoutMs, IntPtr fdList, out IntPtr outFdList, IntPtr cancellable, out IntPtr error);
+    [LibraryImport(Gio)] private static partial int g_unix_fd_list_get(IntPtr list, int index, out IntPtr error);
+    [LibraryImport("libgobject-2.0.so.0")] private static partial void g_object_unref(IntPtr obj);
+    [LibraryImport("libglib-2.0.so.0")] private static partial int g_variant_get_handle(IntPtr v);
     [LibraryImport(Gio)] private static partial void g_dbus_method_invocation_return_value(IntPtr invocation, IntPtr parameters);
     [LibraryImport(Gio, StringMarshalling = StringMarshalling.Utf8)] private static partial void g_dbus_method_invocation_return_dbus_error(IntPtr invocation, string name, string message);
 
@@ -111,6 +117,35 @@ static unsafe partial class DBus
         if (p != IntPtr.Zero) g_variant_unref(p);
         if (r == IntPtr.Zero) throw new DBusException(TakeError(err));
         return new Value(r, owned: true);
+    }
+
+    /// <summary>
+    /// A method call whose reply is one file descriptor (<c>(h)</c>, e.g. the camera portal's <c>OpenPipeWireRemote</c>).
+    /// Returns a descriptor this process owns (the caller closes it), or throws. Blocking: call off the UI thread.
+    /// </summary>
+    public static int CallTakingFd(IntPtr conn, string dest, string path, string iface, string method, string? args = null, int timeoutMs = 5000)
+    {
+        if (conn == IntPtr.Zero) throw new InvalidOperationException("No D-Bus connection");
+        var p = args is null ? IntPtr.Zero : Parse(args);
+        var r = g_dbus_connection_call_with_unix_fd_list_sync(conn, dest, path, iface, method, p, IntPtr.Zero, 0, timeoutMs, IntPtr.Zero,
+            out var fds, IntPtr.Zero, out var err);
+        if (p != IntPtr.Zero) g_variant_unref(p);
+        if (r == IntPtr.Zero) throw new DBusException(TakeError(err));
+        try
+        {
+            if (fds == IntPtr.Zero) throw new DBusException("The reply carried no file descriptor");
+            var child = g_variant_get_child_value(r, 0);
+            var index = g_variant_get_handle(child);
+            g_variant_unref(child);
+            var fd = g_unix_fd_list_get(fds, index, out var getErr); // a new descriptor (dup), ours to close
+            if (fd < 0) throw new DBusException(TakeError(getErr));
+            return fd;
+        }
+        finally
+        {
+            g_variant_unref(r);
+            if (fds != IntPtr.Zero) g_object_unref(fds);
+        }
     }
 
     /// <summary>Like <see cref="Call"/> on a worker thread (GDBus is thread safe), so a slow service never blocks the UI.</summary>

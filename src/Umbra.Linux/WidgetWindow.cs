@@ -18,6 +18,7 @@ sealed partial class WidgetWindow : IWidgetView
 
     readonly App _app;
     readonly Gtk.Window _window;
+    readonly Gtk.Overlay _overlay;
     readonly WebKit.WebView _view;
     bool _ready, _closed;
     DateTime _renderedAt;
@@ -90,13 +91,16 @@ sealed partial class WidgetWindow : IWidgetView
         _window.AddCssClass("umbra-widget");
         // Rounded corners, like Windows 11 gives every widget window (DWM, DesktopPin.RoundCorners): the page is clipped to
         // an antialiased rounded rectangle by the host, so a page can't draw outside it. Widget pages rely on this.
-        var frame = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
-        frame.AddCssClass("umbra-frame");
-        frame.SetOverflow(Gtk.Overflow.Hidden);
+        // An overlay, so host-drawn marks (the timelapse's red dot) sit over the page inside the same rounded clip.
+        _overlay = Gtk.Overlay.New();
+        _overlay.AddCssClass("umbra-frame");
+        _overlay.SetOverflow(Gtk.Overflow.Hidden);
         _view.SetHexpand(true);
         _view.SetVexpand(true);
-        frame.Append(_view);
-        _window.SetChild(frame);
+        _overlay.SetChild(_view);
+        _window.SetChild(_overlay);
+        // Hidden (group tab, hide-all, fullscreen app, show-when rule...): a recording pauses with the camera off until it is back.
+        _window.OnNotify += (_, e) => { if (!_closed && e.Pspec.GetName() == "visible") _app.Timelapse.SetPaused(Instance, !_window.GetVisible()); };
         _app.Pin.Init(_window); // before realize, and before our close-request handler (a backend may refuse that request)
         _window.OnCloseRequest += (_, _) => { MarkClosed(); return false; };
         InitInput();
@@ -219,6 +223,7 @@ sealed partial class WidgetWindow : IWidgetView
         _closed = true;
         EndFocus();
         _closing.Cancel(); // running commands of this copy are killed
+        _app.Timelapse.Stop(Instance); // disabled or removed: the camera goes off and what was captured is rendered
         CrashRecovery.SetStopped(Instance, false);
         Closed?.Invoke();
     }
@@ -369,6 +374,10 @@ sealed partial class WidgetWindow : IWidgetView
                     await HandleImages(msg);
                     break;
 
+                case "timelapse":
+                    await HandleTimelapse(msg);
+                    break;
+
                 case "run":
                     await HandleRun(msg);
                     break;
@@ -466,6 +475,111 @@ sealed partial class WidgetWindow : IWidgetView
             Log.Write($"[{Instance}] images {msg["op"]} failed: {ex.Message}");
         }
         Post(reply);
+    }
+
+    /// <summary>
+    /// umbra.timelapse (#363; the Windows WidgetWindow.HandleTimelapse): start (needs permissions.camera, an enabled visible
+    /// widget, a physical left click just before and the one-time camera approval), stop, cancel, status, and chooseFolder
+    /// (the host's folder dialog, also after a click). The page never gets a frame or a full path: only the video's file
+    /// name and the folder's name. Where the system has no camera support, every operation says so (the widget hides its
+    /// timelapse then).
+    /// </summary>
+    async Task HandleTimelapse(JsonNode msg)
+    {
+        var reply = new JsonObject { ["type"] = "timelapseResult", ["id"] = msg["id"]?.DeepClone() };
+        try
+        {
+            if (!Manifest.Permissions.Camera) throw new TimelapseException("This widget has no permissions.camera");
+            var op = msg["op"] is JsonValue o && o.GetValueKind() == System.Text.Json.JsonValueKind.String ? o.GetValue<string>() : null;
+            // Status of a session that runs or just ended is always answered; anything else needs camera support here.
+            if (op != "status" || _app.Timelapse.ActiveInstance != Instance)
+                if (await _app.CameraUnavailable is { } why) throw new TimelapseException(why);
+            switch (op)
+            {
+                case "start":
+                    if (!(Alive && Ws.Enabled && Visible)) throw new TimelapseException("The widget is disabled or hidden");
+                    var click = RecentLeftClick(); // read before any await: the click is this one's, not a later one
+                    var plan = TimelapsePlan.Create(Number(msg, "interval"), Number(msg, "length"), Number(msg, "fps"));
+                    await _app.CameraConsent.EnsureAsync(Manifest, click);
+                    if (!(Alive && Ws.Enabled)) throw new TimelapseException("The widget is disabled");
+                    reply["data"] = _app.Timelapse.Start(Instance, Manifest.Id, plan, TimelapseFolders.Shared.Get(Manifest.Id));
+                    break;
+                case "stop":
+                    _app.Timelapse.Stop(Instance);
+                    reply["data"] = _app.Timelapse.Status(Instance);
+                    break;
+                case "cancel":
+                    _app.Timelapse.Cancel(Instance);
+                    reply["data"] = _app.Timelapse.Status(Instance);
+                    break;
+                case "status":
+                    var status = _app.Timelapse.Status(Instance);
+                    status["folder"] = TimelapseFolders.Label(TimelapseFolders.Shared.Get(Manifest.Id));
+                    status["cameraApproved"] = _app.CameraConsent.Approvals.CameraApproved(Manifest.Id);
+                    reply["data"] = status;
+                    break;
+                case "chooseFolder":
+                    if (!(Alive && Ws.Enabled)) throw new TimelapseException("The widget is disabled");
+                    if (!RecentLeftClick()) throw new TimelapseException("Click the widget first: the folder dialog opens only from a physical click");
+                    reply["data"] = await ChooseTimelapseFolder();
+                    break;
+                default:
+                    throw new TimelapseException("Unknown timelapse operation");
+            }
+            reply["ok"] = true;
+        }
+        catch (Exception ex)
+        {
+            reply["ok"] = false;
+            reply["error"] = ex is TimelapseException ? ex.Message : "Timelapse is not available";
+            Log.Write($"[{Instance}] timelapse {msg["op"]} failed: {ex.Message}");
+        }
+        Post(reply);
+    }
+
+    static double Number(JsonNode msg, string key) =>
+        msg[key] is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.Number ? v.GetValue<double>() : throw new TimelapseException($"{key} must be a number");
+
+    /// <summary>The host's folder dialog for this widget's timelapse videos; the page learns only the folder's name.</summary>
+    async Task<JsonObject> ChooseTimelapseFolder()
+    {
+        var current = TimelapseFolders.Shared.Get(Manifest.Id);
+        if (await Dialogs.PickFolderAsync(null, $"Where should \"{Dialogs.Clean(Manifest.Name, 40)}\" save timelapse videos?", current) is { } picked
+            && Path.IsPathFullyQualified(picked) && Directory.Exists(picked))
+        {
+            TimelapseFolders.Shared.Set(Manifest.Id, picked);
+            _app.SettingsChangedElsewhere();
+            return new JsonObject { ["folder"] = TimelapseFolders.Label(picked), ["changed"] = true };
+        }
+        return new JsonObject { ["folder"] = TimelapseFolders.Label(current), ["changed"] = false };
+    }
+
+    Gtk.Widget? _recordingDot;
+
+    /// <summary>
+    /// A timelapse of this copy changed: tell the page (umbra.timelapse.onChange) and show or hide the host-drawn red dot
+    /// (a GTK widget over the page in the widget's own frame, so the page can neither draw nor hide it).
+    /// </summary>
+    public void TimelapseChanged(JsonObject state)
+    {
+        if (_closed) return;
+        var recording = state["state"]?.GetValue<string>() == "recording";
+        if (recording && _recordingDot is null)
+        {
+            var dot = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
+            dot.AddCssClass("umbra-recording");
+            dot.SetHalign(Gtk.Align.End);
+            dot.SetValign(Gtk.Align.Start);
+            dot.SetCanTarget(false); // clicks go through to the page
+            _overlay.AddOverlay(dot);
+            _recordingDot = dot;
+        }
+        else if (!recording && _recordingDot is not null)
+        {
+            _overlay.RemoveOverlay(_recordingDot);
+            _recordingDot = null;
+        }
+        if (_ready) Post(new JsonObject { ["type"] = "timelapseState", ["state"] = state.DeepClone() });
     }
 
     async Task<JsonObject> ChooseImageFolder()

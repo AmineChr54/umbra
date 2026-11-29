@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><script src="https://umbra.local/shared/umbra.js"></script></head>
+<body style="background:#000;color:#fff;font:14px sans-serif;height:100vh;margin:0"><p>camera test</p>
+<script>
+  // linux/test/camera.sh reads what happened from the store: the first status, a start without a click ("go"),
+  // a start from a real click, and every state the host pushes.
+  const log = (k, v) => umbra.store.set(k, v);
+  const start = async (key) => {
+    try { log(key, { ok: true, state: await umbra.timelapse.start({ interval: 1, length: 0.3, fps: 10 }) }); }
+    catch (e) { log(key, { ok: false, error: e.message || String(e) }); }
+  };
+  umbra.ready.then(async () => {
+    umbra.timelapse.onChange((s) => log("last", s));
+    try { log("status", await umbra.timelapse.status()); } catch (e) { log("status", { error: e.message }); }
+  });
+  document.addEventListener("mousedown", () => start("clicked"));
+  umbra.store.onChange((key) => { if (key === "go") start("noclick"); });
+</script></body></html>
