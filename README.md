@@ -146,6 +146,7 @@ TMPDIR=$(mktemp -d /tmp/umbra.XXXX) UMBRA_DATA_DIR=$(mktemp -d) dotnet run --pro
 - **GPU readings** come from AMD (amdgpu) and NVIDIA (proprietary driver) GPUs; on Intel and nouveau the GPU values are empty.
 - **Webcam timelapse** (Pomodoro) uses your desktop's camera portal, so the desktop may ask for the camera too and shows its own in-use indicator, plus the red dot on the widget. It needs GStreamer's x264 encoder (Ubuntu: `gstreamer1.0-plugins-ugly`); without it Pomodoro hides the Timelapse switch.
 - **GNOME 46 to 48** (Ubuntu 24.04): with the GNOME extension the widgets stay normal windows kept at the bottom, so Umbra shows as a running app in the dock; GNOME 49+ makes them desktop windows.
+- **Settings window:** it reopens with its size, maximized state, page and zoom, but where your desktop places it: GTK 4 can't restore a window's position.
 - **Not on Linux yet:** Run as administrator. Interface text uses the bundled Inter font where Segoe UI is missing.
 
 To help, see "Working on the Linux port" in [CONTRIBUTING.md](CONTRIBUTING.md).
