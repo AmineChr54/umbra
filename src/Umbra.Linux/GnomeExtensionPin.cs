@@ -87,6 +87,8 @@ sealed class GnomeExtensionPin : IDesktopPin
 
     public string Name => "gnome-extension";
 
+    public bool PopupNeedsFocus => true;
+
     /// <summary>Hides every window at once, then gives the extension <see cref="ReturnMs"/> to come back.</summary>
     void OnGone()
     {

@@ -95,6 +95,13 @@ interface IDesktopPin
     /// visible widgets after each change so the window manager reads the new type.
     /// </summary>
     void SetPeeking(bool on) { }
+
+    /// <summary>
+    /// True when a popup (the widget menu) only gets keys while its parent window has the keyboard: a native Wayland popup
+    /// takes the keyboard through its parent, where an X11 popup grabs it by itself. The host then lends the menu's window
+    /// the keyboard from the right press that opened it, and takes it back when the menu closes.
+    /// </summary>
+    bool PopupNeedsFocus => false;
 }
 
 /// <summary>The pointer as the display server reports it (logical pixels).</summary>

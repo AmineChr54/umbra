@@ -85,6 +85,24 @@ sealed class FocusGate
         return FocusDecision.Grant;
     }
 
+    /// <summary>
+    /// The host's widget menu opened from the physical right press at <paramref name="pressAt"/>, on a backend where a popup
+    /// gets keys only through its parent window. Granted like <see cref="Request"/> while that press is the window's latest
+    /// one and at most <see cref="PressMs"/> old, even when the click-to-focus of that same press was already taken back (on
+    /// GNOME the window activates and loses the keyboard again before WebKit asks for the menu). The press is spent: the page
+    /// gets no grant from it, and the caller takes the keyboard back as the menu closes (<see cref="Deactivated"/>).
+    /// </summary>
+    public FocusDecision RequestForMenu(long now, long pressAt, bool shown, out long token)
+    {
+        token = 0;
+        if (_closed || !shown || pressAt != _pressAt || now - pressAt is < 0 or > PressMs) return FocusDecision.Ignore;
+        _pressUnused = false;
+        if (_active) return FocusDecision.Inside;
+        _granted = true;
+        token = ++_lease;
+        return FocusDecision.Grant;
+    }
+
     /// <summary>The window got the keyboard. Returns false when it was never granted: the host takes it back.</summary>
     public bool Activated()
     {

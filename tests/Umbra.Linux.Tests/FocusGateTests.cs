@@ -164,4 +164,44 @@ public sealed class FocusGateTests
         Assert.False(gate.EditModeChanged()); // the user's click gave it the keyboard: it keeps it until the user moves on
         Assert.True(gate.Granted);
     }
+
+    [Fact]
+    public void The_widget_menu_gets_the_keyboard_from_its_own_right_press_even_after_the_click_to_focus_was_taken_back()
+    {
+        var gate = new FocusGate();
+        gate.Pressed(5_000);
+        Assert.False(gate.Activated()); // GNOME: the press focused the window, the host takes it back...
+        gate.Deactivated();             // ...and the window lost it before WebKit asked for the menu
+        Assert.Equal(FocusDecision.Grant, gate.RequestForMenu(5_020, 5_000, shown: true, out var token));
+        Assert.NotEqual(0, token);
+        Assert.True(gate.Activated());
+        // The press is spent on the menu: the page asking for the keyboard with it gets nothing new.
+        gate.Deactivated(); // the menu closed
+        Assert.False(gate.Granted);
+        Assert.Equal(FocusDecision.Ignore, gate.Request(5_050, shown: true, buttonDown: true, out _));
+    }
+
+    [Fact]
+    public void The_widget_menu_gets_nothing_from_an_old_press_a_later_press_or_a_hidden_or_closed_window()
+    {
+        var gate = new FocusGate();
+        gate.Pressed(5_000);
+        Assert.Equal(FocusDecision.Ignore, gate.RequestForMenu(5_000 + FocusGate.PressMs + 1, 5_000, shown: true, out _));
+        gate.Pressed(9_000);
+        Assert.Equal(FocusDecision.Ignore, gate.RequestForMenu(9_010, 5_000, shown: true, out _)); // not the latest press
+        Assert.Equal(FocusDecision.Ignore, gate.RequestForMenu(9_010, 9_000, shown: false, out _));
+        gate.Closed();
+        Assert.Equal(FocusDecision.Ignore, gate.RequestForMenu(9_010, 9_000, shown: true, out _));
+        Assert.False(gate.Granted);
+    }
+
+    [Fact]
+    public void A_menu_grant_not_taken_runs_out_like_any_other()
+    {
+        var gate = new FocusGate();
+        gate.Pressed(5_000);
+        Assert.Equal(FocusDecision.Grant, gate.RequestForMenu(5_010, 5_000, shown: true, out var token));
+        Assert.True(gate.LeaseExpired(token));
+        Assert.False(gate.Granted);
+    }
 }
