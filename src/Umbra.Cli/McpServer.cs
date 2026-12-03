@@ -99,17 +99,19 @@ sealed class McpServer(Func<string, JsonObject, Task<JsonObject>> send)
                 ("key", P("string", "Storage key; omit with get to read everything")),
                 ("value", Obj(("description", "Any JSON value, for set")))), "id")),
         new("scripts", "scripts",
-            "The user's own scripts in Script Runner (PowerShell, Python, Bash or a program; ones that finish and ones that keep running, like a tunnel or a dev server). " +
-            "op: list (default; every script with its id, exact command line, approval status, and for one that keeps running whether it's up), get, output (what it printed so far), " +
-            "add, edit (only the fields you pass change), delete, approve, run (a script that finishes: waits and returns exitCode, stdout, stderr, durationMs; one that keeps running: starts it, the widget must be on), stop. " +
-            "list and get always work. output and everything else work only while the user has switched on \"Let AI agents manage my scripts\" in Settings > My widgets > Script Runner; if it is off, ask the user to switch it on (you can't). " +
-            "Saving with add or edit approves exactly that command. Scripts that run as administrator are the user's alone. Results of earlier runs from the widget are in widget_data (key \"results\").",
-            Schema(Obj(("id", P("string", "Widget id; default the first widget that takes scripts (script-runner)")),
-                ("op", Obj(("type", "string"), ("enum", new JsonArray("list", "get", "output", "add", "edit", "delete", "approve", "run", "stop")), ("description", "Default list"))),
-                ("scriptId", P("string", "The script's id from list (or its exact name); needed for every op but list and add")),
+            "The user's own scripts in Script Runner (PowerShell, Python, Bash or a program; ones that finish, ones that keep running like a tunnel or a dev server, and on/off switches) and how the widget shows them (groups, colours, pinned, ask first, schedules, settings). " +
+            "Call op guide first: it explains how switches read their state (ON/OFF on the last output line, a \"<name> status\" script keeps them right), how to write scripts that work without a console, and a good workflow. " +
+            "op: list (default; every script with its id, exact command line, approval, group, colour, schedule, switch and status check, last run; plus the widget's groups and settings), get, guide, output (what it printed so far), history (the runs the widget recorded, with output), " +
+            "add, edit (only the fields you pass change; layout fields alone just rearrange), delete, approve, run (a script that finishes: waits and returns exitCode, stdout, stderr, durationMs; one that keeps running: starts it, the widget must be on), stop, " +
+            "group (add or change a group: name, newName, color, position, collapsed, delete), order (script ids or names, top first), settings (the widget copy's options). " +
+            "list, get and guide always work. Everything else works only while the user has switched on \"Let AI agents manage my scripts\" in Settings > My widgets > Script Runner; if it is off, ask the user to switch it on (you can't). " +
+            "Saving with add or edit approves exactly that command. Scripts that run as administrator are the user's alone (you may only set their group, color and pinned). After changes, look at the widget with capture (target script-runner).",
+            Schema(Obj(("id", P("string", "Widget id or copy; default the first widget that takes scripts (script-runner)")),
+                ("op", Obj(("type", "string"), ("enum", new JsonArray("list", "get", "guide", "output", "history", "add", "edit", "delete", "approve", "run", "stop", "group", "order", "settings")), ("description", "Default list"))),
+                ("scriptId", P("string", "The script's id from list (or its exact name); for get, output, history, edit, delete, approve, run, stop")),
                 ("script", Obj(("type", "object"), ("description", "For add (title and kind, plus code or path, are required) and edit (only what changes)"),
                     ("properties", Obj(
-                        ("title", P("string", "Name shown in the widget, 1-60 characters")),
+                        ("title", P("string", "Name shown in the widget, 1-60 characters. \"X status\" is the hidden status check of the switch X")),
                         ("kind", Obj(("type", "string"), ("enum", new JsonArray("powershell", "python", "bash", "program")))),
                         ("code", P("string", "The script's code (PowerShell or Python: any length up to 64 KB; Bash: one line). Use this or path")),
                         ("path", P("string", "Full path of a script file, or for kind program the executable")),
@@ -117,9 +119,25 @@ sealed class McpServer(Func<string, JsonObject, Task<JsonObject>> send)
                         ("description", P("string", "One line shown under the name")),
                         ("startIn", P("string", "Full path of the folder it runs in; default the widget's data folder")),
                         ("timeoutSeconds", P("integer", "A script that finishes: 1-120 s, default 60")),
-                        ("keepsRunning", P("boolean", "A tunnel, server or watcher: no time limit, runs until stopped or the widget closes")),
+                        ("keepsRunning", P("boolean", "A tunnel, server or watcher: no time limit, runs until stopped or the widget closes; its row is a switch that is on while it runs")),
                         ("autoStart", P("boolean", "Keeps running only: start it whenever the widget is on")),
-                        ("restart", P("boolean", "Keeps running only: start it again when it exits on its own"))))))))),
+                        ("restart", P("boolean", "Keeps running only: start it again when it exits on its own")),
+                        ("group", P("string", "Group (section) name; created if new; \"\" = no group")),
+                        ("color", Obj(("type", "string"), ("enum", new JsonArray("red", "orange", "yellow", "green", "blue", "purple", "none")), ("description", "Row tint"))),
+                        ("pinned", P("boolean", "Pinned at the top")),
+                        ("askFirst", P("boolean", "Run (or the switch) asks \"Run it?\" first: use for destructive scripts")),
+                        ("schedule", P("string", "When it runs by itself: \"every 15m\", \"every 2h\", \"at 09:00\", \"at 09:00 weekdays\", \"at 18:00 mon,wed,fri\", \"start\", \"every 1h and start\", or \"off\". Not for keepsRunning")),
+                        ("switch", P("boolean", "An on/off switch instead of Run: a click runs it, the on/off word on its last output line is the state")))))),
+                ("group", Obj(("type", "object"), ("description", "For op group: name (existing or new), plus newName, color (red|orange|yellow|green|blue|purple|none), position (0 = top), collapsed, delete (its scripts move to no group)"),
+                    ("properties", Obj(
+                        ("name", P("string", "The group")),
+                        ("newName", P("string", "Rename it")),
+                        ("color", P("string", "red|orange|yellow|green|blue|purple|none")),
+                        ("position", P("integer", "0 = top")),
+                        ("collapsed", P("boolean", "Folded")),
+                        ("delete", P("boolean", "Remove the group (never its scripts)")))))),
+                ("order", Obj(("type", "array"), ("items", Obj(("type", "string"))), ("description", "For op order: script ids or names, top first; the others follow"))),
+                ("settings", Obj(("type", "object"), ("description", "For op settings: title, layout (full|list|button), notify (never|fail|always), checkSeconds (15-3600), bigLine, outputLines (5-200), switches (names, comma-separated)")))))),
         new("list_command_approvals", "approvals",
             "Read-only: the local commands that widgets declare in permissions.commands (exact command line) and whether the user approved each one (approved, pending, or changed since approval). " +
             "There is deliberately no tool to approve: the user approves in a prompt or in Settings > My widgets.",
