@@ -35,7 +35,7 @@ A failure doesn't stop the rest; failures are listed in the result.
 
 ### Updates that ask for more
 
-An update never grants new access silently. Umbra compares the new `widget.json` with the installed one and, if the update adds **hosts, system readings, media, notifications or commands**, it waits:
+An update never grants new access silently. Umbra compares the new `widget.json` with the installed one and, if the update adds **hosts, system readings, media, notifications, the camera, saving images, your own scripts or commands**, it waits:
 
 - **Settings** (and **Update now**, for each such widget during the update) shows a box listing exactly what's new, and you accept or decline. A declined update is skipped: the widget stays on its old version and keeps offering the update.
 - `umbractl install <id>` refuses until you repeat it with `--accept-permissions`.

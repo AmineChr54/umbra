@@ -595,7 +595,7 @@ at most 5 redirects (each re-checked), stop at 5 MB or 60 s, and then go through
 Umbra applies the
 catalog rules before writing anything: relative paths only (no `..`, absolute paths, drive letters or links), allowed file
 types, 5 MB, and the folder name (or the zip's single top folder) must equal the `id`; a zip with `widget.json` at its top
-has no folder name, so only the `id` pattern applies. A widget that declares hosts, system, media, notifications or commands
+has no folder name, so only the `id` pattern applies. A widget that declares any access (hosts, system, media, notifications, camera, saveImages, userScripts or commands)
 is installed only after the user accepts that access (`--accept-permissions` on the CLI; there is no MCP tool for this).
 
 A file install replaces an installed widget with the same id (catalog or local) and inherits its command approvals, which

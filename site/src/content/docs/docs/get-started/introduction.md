@@ -32,6 +32,6 @@ Every page has a **View as Markdown** link, and [`llms.txt`](/umbra/llms.txt) li
 
 ## Requirements
 
-Windows 10 version 1809 or later, or Windows 11. Umbra uses the WebView2 runtime, which ships with current Windows; the installer tells you if it's missing. A Linux version is in progress ([#172](https://github.com/AmineChr54/umbra/issues/172)).
+Windows 10 version 1809 or later, or Windows 11. Umbra uses the WebView2 runtime, which ships with current Windows; the installer tells you if it's missing. Linux is in preview: KDE Plasma 6, GNOME 46+ and other X11 or layer-shell desktops, see [Install](/umbra/docs/get-started/install/#linux-preview).
 
 Umbra is free and open source under the MIT license.

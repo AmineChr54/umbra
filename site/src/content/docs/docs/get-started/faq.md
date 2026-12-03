@@ -14,7 +14,7 @@ No. Widget windows never activate themselves. A widget gets the keyboard only ri
 
 ## Is it safe to install community widgets?
 
-Each widget runs in a sandbox. It can load only Umbra's own virtual hosts and the HTTPS hosts it declares in its `widget.json`; every other request is blocked by the app. An update that asks for new access (more hosts, notifications, media, commands) waits for your approval, and a widget can start a local program only if it declared that exact command and you approved it. Every catalog widget is also reviewed in a pull request. Details: [Sandbox and permissions](/umbra/docs/widgets/sandbox/) and the [security model](/umbra/docs/internals/security/).
+Each widget runs in a sandbox. It can load only Umbra's own virtual hosts and the HTTPS hosts it declares in its `widget.json`; every other request is blocked by the app. An update that asks for new access (more hosts, notifications, media, the camera, saving images, your own scripts or commands) waits for your approval, and a widget can start a local program only if it declared that exact command and you approved it. Every catalog widget is also reviewed in a pull request. Details: [Sandbox and permissions](/umbra/docs/widgets/sandbox/) and the [security model](/umbra/docs/internals/security/).
 
 ## Does Umbra collect data?
 
@@ -42,11 +42,11 @@ In `%APPDATA%\Umbra`: `settings.json`, `widgets\` (installed widgets), `data\<id
 
 ## How do I update Umbra and its widgets?
 
-Umbra checks GitHub daily, downloads updates in the background and shows a dot on the tray icon when one is ready; install it from the tray menu or **Settings → About**. Widget updates appear on **Browse**. See [Updates](/umbra/docs/using/updates/).
+While it runs, Umbra checks GitHub every hour (and after the PC wakes up), downloads a new version in the background and shows a dot on the tray icon when an app or widget update is ready. One **Update now**, in the tray menu or Settings, installs the widget updates and then the new version. On Linux Umbra only tells you about a new release. See [Updates](/umbra/docs/using/updates/).
 
 ## Does it run on macOS or Linux?
 
-Not yet. Umbra needs Windows 10 version 1809 or later, or Windows 11. A Linux version is in progress, see [Linux port](/umbra/docs/internals/linux-port/).
+Linux, yes, as a preview: KDE Plasma 6 and GNOME 46 or newer (Wayland or X11), Sway, Hyprland and other X11 desktops, on x64 or arm64. Every release attaches a tarball with a per-user installer; see [Linux (preview) in the README](https://github.com/AmineChr54/umbra#linux-preview) for the install steps and what's different from Windows. macOS isn't supported. On Windows, Umbra needs Windows 10 version 1809 or later, or Windows 11.
 
 ## Can an AI agent build widgets for me?
 

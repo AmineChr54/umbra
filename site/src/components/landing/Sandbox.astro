@@ -20,7 +20,7 @@ const path = (y: number, to: number) => `M${from.x} ${from.y} C ${from.x + 150} 
       <h2 class="h2" id="sb-title" data-reveal>Every widget gets a <em>locked room.</em></h2>
       <ul class="points">
         <li data-reveal="0.05"><b>Only the hosts it declares.</b> A widget reaches the HTTPS hosts listed in its <code>widget.json</code>. Every other request gets a 403 from the host app.</li>
-        <li data-reveal="0.1"><b>No silent upgrades.</b> An update that asks for new hosts, notifications, media or commands waits until you accept it.</li>
+        <li data-reveal="0.1"><b>No silent upgrades.</b> An update that asks for new access (hosts, commands, notifications, media, the camera) waits until you accept it.</li>
         <li data-reveal="0.15"><b>Commands, only with your OK.</b> A widget can run a local program only if it declared that exact command, with no shell, and you approved it.</li>
       </ul>
       <a class="more" href={url("docs/internals/security/")} data-reveal>Read the security model →</a>

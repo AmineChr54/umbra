@@ -34,7 +34,7 @@ See [Running local commands](/umbra/docs/widgets/local-commands/) for the rules 
 
 ## Updates never grant access silently
 
-`Community.PrepareAsync` diffs the downloaded manifest against the installed one (`PermissionDiff`: hosts, system, media, notifications, commands), and `PendingInstall.Require` refuses until the user accepts. Settings asks with a host-drawn box (`SettingsWindow.ConfirmNewAccess`), `umbractl install` needs `--accept-permissions`, and the MCP server strips that argument. Any new install path (for example "Update all") must go through `PrepareAsync`/`InstallAsync` with `acceptPermissions` false by default.
+`Community.PrepareAsync` diffs the downloaded manifest against the installed one (`PermissionDiff`: hosts, system, media, notifications, camera, saveImages, userScripts, commands), and `PendingInstall.Require` refuses until the user accepts. Settings asks with a host-drawn box (`SettingsWindow.ConfirmNewAccess`), `umbractl install` needs `--accept-permissions`, and the MCP server strips that argument. Any new install path (for example "Update all") must go through `PrepareAsync`/`InstallAsync` with `acceptPermissions` false by default.
 
 ## Themes are data
 
@@ -50,7 +50,7 @@ The control pipe uses `PipeOptions.CurrentUserOnly`. **Never add a network liste
 
 ## Privacy
 
-No account and no tracking. The network traffic Umbra itself makes is the daily GitHub release check, the catalog (and its install counts) when Browse is open, an anonymous +1 per fresh catalog install (`InstallStats`: the widget id only, off in Data & privacy), a problem report when the user presses Send in **Report a problem** (`ProblemReport`: the typed text, Umbra version, OS, where it was opened and the widget's id and version; error text scrubbed of user folders and names; no ids; no control command, umbractl or MCP tool can send one), and requests widgets make to hosts they declared. Backups never include command approvals, and diagnostics contain no option values, proxy address or widget data.
+No account and no tracking. The network traffic Umbra itself makes is the GitHub release check (hourly while it runs on Windows, daily and notify-only on Linux), the catalog (and its install counts) when Browse is open, an anonymous +1 per fresh catalog install (`InstallStats`: the widget id only, off in Data & privacy), a problem report when the user presses Send in **Report a problem** (`ProblemReport`: the typed text, Umbra version, OS, where it was opened and the widget's id and version; error text scrubbed of user folders and names; no ids; no control command, umbractl or MCP tool can send one), and requests widgets make to hosts they declared. Backups never include command approvals, and diagnostics contain no option values, proxy address or widget data.
 
 ## Related
 

@@ -19,8 +19,8 @@ Every widget runs in a WebView2 window with the host app watching its requests. 
 - **Reach any other host.** Any other request, including images, scripts, fonts and XHR, gets an HTTP 403 from the host app. HTTP (non-TLS) is never allowed.
 - **Navigate away or open windows.** Top-level navigation off the virtual hosts is cancelled, and links open in your browser.
 - **Take focus.** It gets the keyboard only right after a physical mouse press on it.
-- **Resize or zoom itself.** The page's resize and zoom messages are honoured only in edit mode, for an unlocked widget, with a physical mouse press (resize) or <kbd>Ctrl</kbd> held (zoom) over that window.
-- **Use devtools or the browser context menu.** Right-click opens Umbra's own menu (Refresh, Options, Lock, Edit mode, Hide, Add another copy); a widget that calls `preventDefault()` on `contextmenu` keeps its own, and <kbd>Shift</kbd>+right-click always opens Umbra's. Browser zoom keys are off.
+- **Resize or zoom itself.** The page's resize and zoom messages are honoured only while the user arranges widgets (edit mode), with a physical mouse press (resize) or <kbd>Ctrl</kbd> held (zoom) over that window.
+- **Use devtools or the browser context menu.** Right-click opens Umbra's own menu (Refresh, Options, Arrange widgets, Hide, Add another copy); a widget that calls `preventDefault()` on `contextmenu` keeps its own, and <kbd>Shift</kbd>+right-click always opens Umbra's. Browser zoom keys are off.
 - **Touch the file system or the machine**, except through user-approved [commands](/umbra/docs/widgets/local-commands/).
 
 ## Permissions
@@ -37,7 +37,7 @@ Browse shows every permission on each widget's card, and **Data & privacy** show
 
 ## Updates can't widen it silently
 
-An update to an installed catalog widget never grants new access on its own. Umbra compares the new manifest with the installed one (hosts, system, media, notifications, commands) and refuses until you accept. See [Updates](/umbra/docs/using/updates/#updates-that-ask-for-more). Files written by community installs and by agents are validated too: relative forward-slash paths only, no `..`, allowed extensions only, 5 MB, id equal to the folder, all staged in a temp folder and checked before they're committed.
+An update to an installed catalog widget never grants new access on its own. Umbra compares the new manifest with the installed one (hosts, system, media, notifications, camera, saving images, user scripts, commands) and refuses until you accept. See [Updates](/umbra/docs/using/updates/#updates-that-ask-for-more). Files written by community installs and by agents are validated too: relative forward-slash paths only, no `..`, allowed extensions only, 5 MB, id equal to the folder, all staged in a temp folder and checked before they're committed.
 
 ## Why it matters when you build
 

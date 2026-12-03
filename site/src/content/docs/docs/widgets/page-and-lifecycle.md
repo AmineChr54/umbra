@@ -72,7 +72,7 @@ scheduleMidnight();
 
 ## Dragging
 
-Holding the mouse button and moving more than 4 px drags the window (unless the user locked it). Put `data-no-drag` on buttons and links that need normal clicks. Inputs, textareas, selects and `contenteditable` elements never start a drag.
+While the user arranges widgets (edit mode), holding the mouse button and moving more than 4 px drags the window; otherwise presses go to your page. Put `data-no-drag` on buttons and links that need normal clicks. Inputs, textareas, selects and `contenteditable` elements never start a drag.
 
 ## Typing and focus
 
@@ -80,6 +80,6 @@ Widgets never take focus from the app you're using. Pressing the mouse on a text
 
 ## Size, zoom and edit mode
 
-Users can resize any widget from 50 % to 300 % of its manifest size. Umbra zooms the page like a browser, so layout in CSS pixels and let the page fill its window (`height: 100%`, flex, grid, `%` and `fr`) so extra room gets used. `devicePixelRatio` includes the zoom: canvas code that sizes its backing store by it stays crisp, and should redraw on `umbra.onSettings` when `umbra.settings.scale` changes. Don't scale the page yourself. In edit mode Umbra covers unlocked widgets with an overlay, so don't rely on mouse interaction then (`umbra.settings.editMode` tells you).
+Users can resize any widget from 50 % to 300 % of its manifest size. Umbra zooms the page like a browser, so layout in CSS pixels and let the page fill its window (`height: 100%`, flex, grid, `%` and `fr`) so extra room gets used. `devicePixelRatio` includes the zoom: canvas code that sizes its backing store by it stays crisp, and should redraw on `umbra.onSettings` when `umbra.settings.scale` changes. Don't scale the page yourself. In edit mode Umbra covers every widget with an overlay, so don't rely on mouse interaction then (`umbra.settings.editMode` tells you).
 
 The full list of calls is in the [JavaScript API](/umbra/docs/widgets/javascript-api/).

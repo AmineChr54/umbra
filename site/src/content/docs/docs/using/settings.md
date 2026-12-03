@@ -10,11 +10,12 @@ Open Settings from the tray icon, from the Start or app menu, or by launching Um
 
 | Page | What it does |
 |---|---|
-| **General** | Start with Windows, refresh interval, animations, appearance (corner radius, border, accent color or the Windows accent, interface font and size, light text, reduce transparency) and advanced options (log level, developer mode, GPU, startup delay, proxy). |
-| **My widgets** | Turn each widget on or off, edit its options, size and opacity, lock it, give it its own refresh interval, schedule when it shows, add another copy or reset its position. Also where you start edit mode and approve or revoke widget commands. |
+| **Home** | Where Settings opens: shortcuts to add widgets, arrange your desktop and change the look, what's on your desktop now, and a few widgets to start with. |
+| **My widgets** | Turn each widget on or off, edit its options, size and opacity, give it its own refresh interval, schedule when it shows, add another copy or reset its position. Also where you turn on **Arrange widgets** (edit mode) and approve or revoke widget commands. |
 | **Layouts** | Save the arrangement of your widgets under a name, then apply, rename or delete it. Layouts can switch automatically when you dock or undock. |
 | **Browse** | The community catalog: install, update or remove widgets in one click. Each card shows the hosts, notifications, media and commands a widget asks for. |
-| **Themes** | Install community themes and switch between them live. |
+| **Appearance** | Pick a theme for all widgets (installed and community themes, switched live), then fine-tune it: accent color or the Windows accent, corner radius, interface font and size, light text, reduce transparency, window border, opacity, the size of all widgets, and animations. |
+| **General** | Start with Windows, refresh interval, updates, and advanced options (Energy Saver, peek duration, snapping, default notifications, startup delay, hardware acceleration, proxy, log level, developer mode). |
 | **Hotkeys** | Global shortcuts for edit mode, refresh, show/hide, peek and Settings. |
 | **Data & privacy** | What each widget can reach and store, recent blocked requests, backup and restore, reset, and safe mode. |
 | **About** | Version, update status (with release notes once after an update), source link, and **Report a problem** (anonymous bug reports, with a link to a pre-filled GitHub issue). |

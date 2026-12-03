@@ -1,12 +1,12 @@
 ---
 title: Arranging widgets
-description: Edit mode, snapping, resizing and zooming, locking, and moving widgets between monitors.
+description: Arrange widgets (edit mode), snapping, resizing and zooming, and moving widgets between monitors.
 sidebar: { order: 2 }
 ---
 
-## Edit mode
+## Arrange widgets (edit mode)
 
-Turn edit mode on from the tray menu, from **My widgets**, with a [hotkey](/umbra/docs/using/hotkeys-peek-layouts/), or with `umbractl edit-mode on`. Unlocked widgets get an outline and a corner handle, and Umbra covers them with an overlay so presses move them instead of clicking inside the page.
+Widgets are locked by default: a press goes to the widget itself, so you can click its buttons without moving it. To move, resize or zoom them, turn on **Arrange widgets**: in **My widgets**, in the tray menu (**Arrange widgets (unlock)**), on a widget's right-click menu, with a [hotkey](/umbra/docs/using/hotkeys-peek-layouts/), or with `umbractl edit-mode on` (`unlock-all`). Every widget then gets an outline and a corner handle, and Umbra covers them with an overlay so presses move them instead of clicking inside the page.
 
 | Action | How |
 |---|---|
@@ -18,7 +18,7 @@ Turn edit mode on from the tray menu, from **My widgets**, with a [hotkey](/umbr
 | Snap | Hold <kbd>Shift</kbd> while dragging (default); or set `--snap-mode always` or General > Advanced > Snapping so widgets always snap and Shift skips it |
 | Leave | **Done** on the pill, or <kbd>Esc</kbd> on a clicked widget |
 
-A small **Editing widgets · Snap · Done** pill is drawn at the top of each monitor that has widgets. It has the snap switch and the **Done** button. Edit mode is off again after a restart.
+A small **Editing widgets · Snap · Done** pill is drawn at the top of each monitor that has widgets. It has the snap switch and the **Done** button, which locks everything again (`umbractl lock-all`). The setting is saved, so widgets stay locked, or unlocked, after a restart.
 
 ## Size and zoom
 
@@ -36,17 +36,13 @@ umbractl general --snap off          # master switch (also on the edit-mode pill
 umbractl general --snap-mode always  # shift (default) = snap only while Shift is held; always = Shift skips snapping
 ```
 
-## Locking
-
-A locked widget doesn't move, resize or zoom, even in edit mode. Lock widgets once you're happy with the layout: **My widgets → Lock**, the right-click menu, or `umbractl lock <id>`.
-
 ## Positions and monitors
 
 Positions are screen coordinates in physical pixels. A widget remembers which monitor it was on, keeps its offset, and survives monitor changes. Move one to another monitor with `umbractl configure <id> --monitor 2` (a number from `umbractl status`, or `primary`). **Reset position** puts a widget back at its default.
 
 ## The right-click menu
 
-Right-click a widget for **Refresh, Options** (opens Settings on its card), **Lock, Edit mode, Hide** and **Add another copy**. Extra copies can be removed from the menu, with **Undo** in the tray menu. A widget that handles right-click itself keeps its own menu; <kbd>Shift</kbd>+right-click always opens Umbra's.
+Right-click a widget for **Refresh**, **Options** (opens Settings on its card), **Arrange widgets**, its tab-group items, **Hide** and **Add another copy**. Extra copies can be removed from the menu, with **Undo** in the tray menu. A widget that handles right-click itself keeps its own menu; <kbd>Shift</kbd>+right-click always opens Umbra's.
 
 ## Save the arrangement
 

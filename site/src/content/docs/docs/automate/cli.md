@@ -25,7 +25,7 @@ sidebar: { order: 2 }
 | Command | What it does |
 |---|---|
 | `enable <id>` / `disable <id>` | Show or hide a widget |
-| `lock <id>` / `unlock <id>` | Lock or unlock moving, resizing and zooming |
+| `lock-all` / `unlock-all` | Lock every widget (the default), or unlock them all to arrange (same as `edit-mode on`) |
 | `move <id> <x> <y>` | Position in physical pixels |
 | `reset-position <id>` | Back to the default position |
 | `configure <id> [flags]` | Change several settings at once (below) |
@@ -40,7 +40,7 @@ sidebar: { order: 2 }
 | Flag | Values |
 |---|---|
 | `--scale` | `0.5`–`3`, or a percent like `150%` (size and zoom) |
-| `--enabled`, `--locked` | `on` or `off` |
+| `--enabled` | `on` or `off` |
 | `--x`, `--y` | Position in physical pixels |
 | `--monitor` | A monitor number from `status`, or `primary` (the widget keeps its offset and survives monitor changes) |
 | `--refresh` | `30`–`600` seconds, or `default` |
@@ -95,8 +95,10 @@ umbractl set-general --accent "#ff7a59" --light-text on --ui-font Consolas --fon
 | Command | What it does |
 |---|---|
 | `catalog` | Community widgets on GitHub, with installed and update flags |
-| `install <id> [--accept-permissions]` | Install or update a catalog widget. An update that adds hosts, media, notifications or commands is refused until you repeat it with the flag |
+| `install <id> [--accept-permissions]` | Install or update a catalog widget. An update that adds new access (hosts, notifications, the camera, commands...) is refused until you repeat it with the flag |
 | `remove <id>` | Uninstall a catalog widget and delete its data for good |
+| `install-local <folder\|zip> [--accept-permissions]` | Install a widget from a folder, `.zip` or `.umbrawidget`; one that declares any access needs the flag (no MCP tool) |
+| `install-url <https://...> [--accept-permissions] [--overwrite]` | Download a `.umbrawidget` (HTTPS only, 5 MB) and install it with the same checks; an existing id is kept unless `--overwrite` (no MCP tool) |
 | `update --all` | Update every installed catalog widget that has a newer version. Failures are listed and the rest still update; updates that add permissions are skipped and listed |
 | `themes` | Installed themes and the community theme catalog |
 | `theme [id]` | Show the active theme, or switch to an installed one (live; `default` is Umbra Black) |
@@ -108,10 +110,20 @@ umbractl set-general --accent "#ff7a59" --light-text on --ui-font Consolas --fon
 |---|---|
 | `new <id> [--name N] [--dir D]` | Scaffold a working widget (default: the community folder, loaded at once) |
 | `create <folder>` | Load a widget folder from disk, e.g. `widgets/my-widget` in the repo |
+| `validate [folder\|file]` | Check a widget without installing it (install rules, `widget.json` rules, lints); exit 1 on errors |
+| `pack [folder] [-o out.umbrawidget] [--force]` | Validate, then write the shareable package; replaces a file only with `--force` |
+| `dev [folder] [--accept-permissions]` | Load the folder, reload on every save, print blocked requests and errors live |
 | `capture <id\|settings:<page>> [file.png]` | PNG of a widget or Settings page (`general`, `widgets`, `layouts`, `browse`, `themes`, `hotkeys`, `privacy`, `about`) |
 | `data <id> [key] [json]` | A widget's saved data (`umbra.store`): all, one key, or set a key |
 | `data <id> --remove <key>` / `--clear` | Delete a key, or everything |
 | `settings [page]` | Open the Settings window |
+
+## Your scripts
+
+| Command | What it does |
+|---|---|
+| `scripts [list]`, `scripts get <script>` | Your own [Script Runner](/umbra/docs/widgets/local-commands/) scripts: id, command line, approved, running |
+| `scripts add`, `edit`, `delete`, `approve`, `run`, `stop`, `output` | Manage and run them. Only while you turned on **Let AI agents manage my scripts** in Settings (off by default); run-as-administrator scripts stay yours. `umbractl help` lists every option |
 
 ## Back up
 
