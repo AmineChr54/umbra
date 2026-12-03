@@ -60,7 +60,7 @@ button { font: inherit; }
 .btn { height: 26px; padding: 0 12px; font-size: 12px; font-weight: 600; color: var(--text); background: var(--surface-3); border: 0; border-radius: 8px; cursor: pointer; }
 .btn:hover:not(:disabled) { background: #1e1e25; }
 .btn:disabled { color: var(--text-3); cursor: default; }
-.btn.accent { color: #000; background: var(--accent); }
+.btn.accent { color: var(--on-accent, #000); background: var(--accent); }
 .btn.accent:hover:not(:disabled) { background: var(--accent-strong); }
 .btn.warn { color: #000; background: var(--down); }
 .stats { font-size: 12px; color: var(--text-3); }

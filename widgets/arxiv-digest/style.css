@@ -176,7 +176,7 @@ html:not([data-motion="off"]) .skel i { animation: pulse 1.4s ease-in-out infini
   background: var(--accent-soft); border: 0; border-radius: 11px;
   cursor: pointer;
 }
-.foot-r:hover { background: rgba(139, 147, 255, 0.26); }
+.foot-r:hover { background: color-mix(in srgb, var(--accent) 26%, transparent); }
 .foot-r.danger { color: var(--down); background: rgba(255, 90, 95, 0.12); }
 .foot-r[hidden] { display: none; }
 
