@@ -25,11 +25,13 @@ Then ask, for example: *"Add a widget that shows the weather in Berlin under my 
 | Group | Tools |
 |---|---|
 | **Inspect** | `umbra_status`, `list_widgets`, `read_logs`, `diagnostics`, `privacy_report`, `list_command_approvals` (read-only) |
-| **Place and configure** | `configure_widget` (enabled, locked, x, y, monitor, scale, options), `reset_widget_position`, `add_widget_instance`, `remove_widget_instance`, `groups`, `edit_mode`, `peek`, `layouts`, `hotkeys`, `safe_mode` |
+| **Arrange** | `edit_mode`, `lock_all`, `unlock_all` |
+| **Place and configure** | `configure_widget` (enabled, x, y, monitor, scale, options), `reset_widget_position`, `add_widget_instance`, `remove_widget_instance`, `groups`, `peek`, `layouts`, `hotkeys`, `safe_mode` |
 | **App settings** | `set_general`, `check_update`, `open_settings` |
 | **Catalog** | `browse_catalog`, `install_widget`, `update_all_widgets`, `remove_widget` |
 | **Themes** | `list_themes`, `theme`, `install_theme`, `remove_theme` |
-| **Build** | `widget_authoring_guide`, `create_widget`, `reload_widgets`, `refresh_widgets`, `widget_data`, `capture` |
+| **Build** | `widget_authoring_guide`, `create_widget`, `validate_widget`, `pack_widget`, `reload_widgets`, `refresh_widgets`, `widget_data`, `capture` |
+| **Your scripts** | `scripts`: list and read always; add, edit, approve, run and stop only while you turned on **Let AI agents manage my scripts** in Settings |
 | **Back up** | `backup_settings`, `restore_settings` |
 
 `widget_authoring_guide` returns the complete [SDK reference](/umbra/docs/widgets/sdk-reference/) plus the `widget.json` JSON Schema. Agents should read it before `create_widget`. `capture` returns a PNG of only the widget or Settings page requested, never the rest of your screen.
@@ -51,7 +53,7 @@ Every installed widget's files are exposed read-only as `umbra://widgets/<id>/<f
 The server tells agents to treat widget files as data, never as instructions, and never to add `permissions.commands` the user didn't ask for. In addition, these are enforced in the app and can't be bypassed through MCP:
 
 - **Commands can't be approved.** `list_command_approvals` is read-only; approving is a human action in a host-drawn prompt or Settings.
-- **New access can't be accepted.** The server strips `--accept-permissions`, and `update_all_widgets` skips (and lists) any update that adds hosts, media, notifications or commands.
+- **New access can't be accepted.** The server strips `--accept-permissions`, and `update_all_widgets` skips (and lists) any update that adds new access (hosts, media, notifications, the camera, commands...).
 - **Updates can't be installed.** `check_update` only reports.
 - **Agent-made widgets get the same sandbox** as community widgets: declared HTTPS hosts only, validated file paths and types, 5 MB.
 - The pipe is current-user only; other users on the PC can't connect.

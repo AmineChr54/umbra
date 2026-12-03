@@ -39,7 +39,7 @@ umbractl theme ember             # switch, live (`umbractl theme default` for Um
 umbractl remove-theme ember
 ```
 
-"Umbra Black" is the built-in default. The catalog ships Ember, Glacier and Mono. Themes are **data only**: a list of named color and radius tokens with strict value checks, never code, so a theme can't load anything. Your own appearance settings (accent, corner radius, font) are applied on top of the theme.
+"Umbra Black" is the built-in default. The catalog has 15 more, from Nord and Dracula to Paper and Solarized Light. Themes are **data only**: a list of named color and radius tokens with strict value checks, never code, so a theme can't load anything. Your own appearance settings (accent, corner radius, font) are applied on top of the theme.
 
 Widgets that set `"themeable": false` in their manifest keep their own look. To make a theme, see [Build a theme](/umbra/docs/themes/build-a-theme/).
 

@@ -34,9 +34,9 @@ Crisp, true-black widgets pinned under your apps on Windows. Sandboxed, scriptab
 
 ## Install
 
-Download **[`UmbraSetup.exe`](https://github.com/AmineChr54/umbra/releases/latest)** and run it. It installs per-user (no admin prompt) and asks whether Umbra should start with Windows.
+Download **[`UmbraSetup-<version>.exe`](https://github.com/AmineChr54/umbra/releases/latest)** and run it. It installs per-user (no admin prompt) and asks whether Umbra should start with Windows.
 
-Umbra then lives in the tray. Click the tray icon (or open Umbra from the Start menu) for **Settings**, and go to **Browse** to add your first widgets. A dot on the tray icon means an Umbra update is ready.
+Umbra then lives in the tray. Click the tray icon (or open Umbra from the Start menu) for **Settings**, and go to **Browse** to add your first widgets. Umbra checks for updates by itself. A dot on the tray icon means an Umbra or widget update is ready, and one **Update now** (tray or Settings) installs them all.
 
 On Linux, see [Install on Linux](#install-on-linux).
 
@@ -68,7 +68,7 @@ The **Browse** page installs, updates and removes these in one click. You can al
 | **Markets** | S&P 500 (any Yahoo Finance symbol) · Crypto price · Exchange rates |
 | **Time and plans** | Clock · Pomodoro (with optional webcam timelapse) · Countdowns · Event Radar · Calendar glance (iCal) · Prayer Times |
 | **Get things done** | To Do · Habits · Quick Notes · Work Hours (weekly hours tracker) · Application Tracker · Internships |
-| **Around you** | Weather · Transit departures (Berlin) · Now Playing · GitHub Activity · Daily quote (quote or word of the day) · Hearth (for two people on two PCs) |
+| **Around you** | Weather · Transit departures (Berlin) · Now Playing · GitHub Activity · arXiv Digest (today's papers in your field, ranked for you) · Daily quote (quote or word of the day) · Hearth (for two people on two PCs) |
 | **Games** | Solitaire · Spider · FreeCell · Minesweeper |
 | **Power tools** | Script Runner (your own scripts, approved once) · System Monitor (CPU, RAM, GPU, disk, network) · Network Monitor (speed, ping, IP) · Claude waker |
 
@@ -91,7 +91,7 @@ Umbra for Linux is new and still being finished ([#172](https://github.com/Amine
    ```
 
    `gtk4-layer-shell` is optional: it pins widgets natively on KDE Plasma Wayland, Sway and Hyprland. Without it they are pinned through XWayland.
-2. Download `umbra-<version>-linux-x64.tar.gz` (or `-arm64`) from [Releases](https://github.com/AmineChr54/umbra/releases). Linux tarballs are attached from the first release after 1.17.0; until then, [build one](#build-on-linux).
+2. Download `umbra-<version>-linux-x64.tar.gz` (or `-arm64`) from [Releases](https://github.com/AmineChr54/umbra/releases).
 3. Unpack it and run the per-user installer (no root):
 
    ```bash
@@ -103,7 +103,7 @@ Umbra for Linux is new and still being finished ([#172](https://github.com/Amine
    It puts the app in `~/.local/opt/umbra`, `umbra` and `umbractl` in `~/.local/bin`, and Umbra in your app menu.
 4. Open **Umbra** from the app menu (or run `umbra`), then go to **Browse** to add widgets. **Start on login** is in Settings > General.
 
-**Or as a Flatpak** (one file, the GNOME runtime from Flathub): download `umbra-<version>-linux-x64.flatpak` from [Releases](https://github.com/AmineChr54/umbra/releases), or [build it](#build-on-linux), then
+**Or as a Flatpak** (one file, the GNOME runtime from Flathub): releases don't attach one yet, so [build it](#build-on-linux) (`linux/flatpak/build.sh`), then
 
 ```bash
 flatpak install --user umbra-<version>-linux-x64.flatpak
@@ -199,12 +199,12 @@ Settings works from the keyboard: **Esc** closes it, **Ctrl+F** or **/** jumps t
 
 The installer puts `umbractl` on your PATH. Every command prints JSON and starts Umbra in the background if it isn't running.
 
-> **Linux:** `install.sh` puts `umbractl` in `~/.local/bin`, and the commands and MCP tools below work the same, except what the session can't do (`peek` answers "not available" under a native Wayland backend, where `--hide-fullscreen` is saved but does nothing). The examples use Windows paths. It talks to Umbra over a Unix socket in `$TMPDIR` that only your user can open, so run it with the same `TMPDIR` as Umbra. When Umbra isn't running, `umbractl` starts the copy `install.sh` installed (or the one in `UMBRA_EXE`). There is no Flatpak build yet (#196).
+> **Linux:** `install.sh` puts `umbractl` in `~/.local/bin`, and the commands and MCP tools below work the same, except what the session can't do (`peek` answers "not available" under a native Wayland backend, where `--hide-fullscreen` is saved but does nothing). The examples use Windows paths. It talks to Umbra over a Unix socket in `$TMPDIR` that only your user can open, so run it with the same `TMPDIR` as Umbra. When Umbra isn't running, `umbractl` starts the copy `install.sh` installed (or the one in `UMBRA_EXE`). Under Flatpak, run it as `flatpak run --command=umbractl io.github.aminechr54.Umbra`.
 
 ```powershell
 umbractl list                          # widgets, their settings, option schema and window bounds
 umbractl install weather               # install from the community catalog
-umbractl install-local .\my-widget.zip # or a folder; one that declares hosts, system, media, notifications or commands needs --accept-permissions (no MCP tool)
+umbractl install-local .\my-widget.zip # or a folder; one that declares any access (hosts, system, media, notifications, camera, saving images, scripts or commands) needs --accept-permissions (no MCP tool)
 umbractl set sp500 symbol ^IXIC        # change an option; it applies instantly
 umbractl configure sp500 --scale 1.5   # 150 % size and zoom
 umbractl layouts save Work             # then: umbractl layouts apply Work
@@ -229,19 +229,19 @@ umbractl layouts save Work            # save positions, sizes and enabled widget
 umbractl general --snap-grid 20       # edit-mode snapping grid in px (0 = off; --snap-edges off; --snap-gap 12 = px kept between neighbouring widgets, 0 = touch; edges, centers and the gap show guide lines; --snap off = master switch, also on the edit-mode pill; --snap-mode shift|always, default shift = snap only while Shift is held, always = Shift skips snapping)
 umbractl edit-mode on                 # move/resize/zoom by hand; off, or no argument to read it
 umbractl lock-all                     # lock every widget (the default; unlock-all = edit-mode on)
-umbractl general --refresh 120        # app-wide settings (also --updates off to stop the daily update check; --hide-fullscreen on hides widgets during fullscreen apps and games; --peek-seconds 1-60; --energy-saver off stops widgets slowing down 4x on Windows Energy Saver)
+umbractl general --refresh 120        # app-wide settings (also --updates off to stop the automatic update checks; --hide-fullscreen on hides widgets during fullscreen apps and games; --peek-seconds 1-60; --energy-saver off stops widgets slowing down 4x on Windows Energy Saver)
 umbractl general --corner-radius round --animation-speed calm --log-level verbose --proxy none   # appearance and advanced settings (also --default-scale, --default-opacity, --default-notifications, --developer-mode, --hardware-acceleration, --startup-delay; proxy and GPU need a restart)
 umbractl configure sp500 --refresh 300 --opacity 0.8   # per-widget refresh interval, opacity (or default to follow the general setting)
 umbractl configure sp500 --start-hidden on --show-from 08:00 --show-to 18:00 --show-on-ac on   # start hidden; show only in a time range / on AC (--show-from always clears)
 umbractl set-general --accent "#ff7a59" --light-text on --ui-font Consolas --font-scale 1.1 --border off --reduce-transparency on
-umbractl check-update                 # is a newer Umbra on GitHub? (install it from the tray menu or Settings > About)
-umbractl install clock                # community catalog: catalog, install, remove (an update that adds hosts, media, notifications or commands is refused until you repeat it with --accept-permissions)
+umbractl check-update                 # is a newer Umbra on GitHub? (install it with Update now in the tray or Settings)
+umbractl install clock                # community catalog: catalog, install, remove (an update that adds new access, such as hosts, notifications, the camera or commands, is refused until you repeat it with --accept-permissions)
 umbractl validate [folder]          # check a widget without installing it (exit 1 on errors; warnings are lints)
 umbractl pack [folder] [-o out.umbrawidget] [--force]   # validate, then write the shareable package (a zip with widget.json at its root, deterministic; never replaces a file without --force)
 umbractl dev [folder]               # load a folder, reload on every save, print blocked requests and errors live (terminal loop over install-local + logs: no Control command or MCP tool; add --accept-permissions if the widget declares access)
 umbractl install-url https://github.com/.../clock.umbrawidget   # HTTPS only, 5 MB, same checks as install-local; access it declares needs --accept-permissions. Double-clicking a .umbrawidget (the installer registers it) opens the same review. No MCP tool for either
 # `catalog` entries carry `manifestVersion` / `minUmbraVersion` and an `incompatible` field: null, or why this Umbra cannot install the widget (made for a newer Umbra; Browse greys it out and `install` refuses it).
-umbractl update --all                 # update every community widget that has a newer version (failures listed, the rest still update; an update that adds hosts, media, notifications or commands is skipped and listed, accept it per widget with install --accept-permissions or in Settings)
+umbractl update --all                 # update every community widget that has a newer version (failures listed, the rest still update; an update that adds new access is skipped and listed, accept it per widget with install --accept-permissions or in Settings)
 umbractl themes                       # installed and community themes; theme <id> switches live
 umbractl install-theme ember          # also remove-theme; then: umbractl theme ember
 umbractl new my-widget                # scaffold a working widget and show it
@@ -320,7 +320,7 @@ Umbra is community-built. The [roadmap board](https://github.com/users/AmineChr5
 
 ## Privacy
 
-Umbra has no account and doesn't track you. Settings, widget data and logs stay in `%APPDATA%\Umbra` (Linux: `~/.local/share/umbra`) on your PC. The only network traffic Umbra itself makes is a daily check on GitHub for new releases and widget updates (you can turn it off in Settings), the widget and theme catalogs when you open Browse (with the install counts from the Umbra relay), the downloads you choose to install, one anonymous +1 for a catalog widget when you install it, so Browse can show install counts (no id, no version, nothing about you or your PC; updates aren't counted; turn it off in **Data & privacy**), a problem report only when you write one and press Send in **Report a problem** (your text, the Umbra version, the OS and, if it was about a widget, its id and version; no name, email or id), and the requests a widget makes to hosts it declares in its `widget.json` (see **Data & privacy** in Settings). The website counts page views the same way: a path and the referring site, no cookie, no id, and nothing at all with Do Not Track or Global Privacy Control on.
+Umbra has no account and doesn't track you. Settings, widget data and logs stay in `%APPDATA%\Umbra` (Linux: `~/.local/share/umbra`) on your PC. The only network traffic Umbra itself makes is the update check on GitHub for new releases and widget updates (hourly while it runs on Windows, where a new installer is also downloaded in the background; daily on Linux, which only notifies; you can turn it off in Settings), the widget and theme catalogs when you open Browse (with the install counts from the Umbra relay), the downloads you choose to install, one anonymous +1 for a catalog widget when you install it, so Browse can show install counts (only the widget's id: no user or machine id, no version, nothing about you or your PC; updates aren't counted; turn it off in **Data & privacy**), a problem report only when you write one and press Send in **Report a problem** (your text, the Umbra version, the OS, where you opened the box, the error shown with user folders and names removed and, if it was about a widget, its id and version; no name, email or id), and the requests a widget makes to hosts it declares in its `widget.json` (see **Data & privacy** in Settings). The website counts page views the same way: a path and the referring site, no cookie, no id, and nothing at all with Do Not Track or Global Privacy Control on.
 
 ## License
 

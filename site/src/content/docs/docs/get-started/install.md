@@ -6,7 +6,7 @@ sidebar: { order: 2 }
 
 ## Installer (recommended)
 
-1. Download **`UmbraSetup.exe`** from the [latest release](https://github.com/AmineChr54/umbra/releases/latest).
+1. Download **`UmbraSetup-<version>.exe`** from the [latest release](https://github.com/AmineChr54/umbra/releases/latest).
 2. Run it. It installs for your user only, so there's no admin prompt, and asks whether Umbra should start with Windows.
 3. Umbra starts in the **tray** (the notification area next to the clock). Click the tray icon, or open Umbra from the Start menu, to open **Settings**.
 4. Go to **Browse** and install your first widgets.
@@ -39,6 +39,10 @@ The `portable.txt` file next to `Umbra.exe` keeps all data (settings, widgets, l
 - work with the `umbractl.exe` next to them, which finds the same copy.
 
 To make any folder portable, create an empty `portable.txt` next to `Umbra.exe`. See [Portable mode](/umbra/docs/internals/portable-mode/) for how it works.
+
+## Linux (preview)
+
+Every release also attaches `umbra-<version>-linux-x64.tar.gz` and `-arm64`, with .NET bundled. Install GTK 4 and WebKitGTK 6.0 from your distribution (plus `gtk4-layer-shell` for KDE Plasma Wayland, Sway and Hyprland), unpack the tarball and run `./install.sh` (per-user, no root). It runs on KDE Plasma 6, GNOME 46 or newer and other X11 or layer-shell desktops. The exact packages per distribution, the GNOME extension and what's different from Windows are in [Linux (preview) in the README](https://github.com/AmineChr54/umbra#linux-preview).
 
 ## winget
 

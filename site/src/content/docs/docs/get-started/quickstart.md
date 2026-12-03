@@ -14,7 +14,7 @@ New widgets appear on your desktop at once, each in its default position.
 
 ## 2. Arrange them
 
-Open the tray menu and choose **Edit mode** (or turn it on from **My widgets**). Every unlocked widget gets an outline and a corner handle:
+Widgets are locked so your clicks reach them. Open the tray menu and choose **Arrange widgets (unlock)** (or turn on **Arrange widgets** in **My widgets**). Every widget gets an outline and a corner handle:
 
 - **Drag** a widget to move it. Guide lines show when it lines up with an edge, a center or a neighbour. Hold <kbd>Shift</kbd> while dragging to skip snapping.
 - **Drag the corner** (or hold <kbd>Ctrl</kbd> and scroll) to resize. Widgets zoom like a web page, so text stays sharp.
@@ -24,7 +24,7 @@ A small **Editing widgets · Snap · Done** pill appears at the top of each moni
 
 ## 3. Make them yours
 
-In **My widgets**, each widget has its own card: change its options (a city, a currency, a time format), its size, its opacity, and when it should be visible. Under **General** you can set the accent color, corner radius and fonts, and **Themes** switches the whole look in one click. All changes apply live.
+In **My widgets**, each widget has its own card: change its options (a city, a currency, a time format), its size, its opacity, and when it should be visible. **Appearance** switches the whole look in one click with a theme, and its **Customize** section sets the accent color, corner radius and fonts. All changes apply live.
 
 ## 4. Peek and show the desktop
 

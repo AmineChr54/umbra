@@ -19,9 +19,9 @@ powershell -File build.ps1     # publishes both exes + installer -> dist/UmbraSe
 `Updates.cs` has two halves:
 
 - **`Updates`**: pure logic. Version comparison, release parsing and URL validation.
-- **`UpdateService`**: checks GitHub daily, downloads and **verifies** the installer in the background, then runs it silently with `/UPDATE=1`. `Umbra.iss` then starts `Umbra.exe --updated`. Release notes are shown once after an update, tracked through `General.LastSeenVersion`.
+- **`UpdateService`**: checks GitHub by itself while Umbra runs (at start, every hour by the wall clock, after wake or when the network comes back, with quick retries after a failure: `Updates.CheckDue`), downloads and **verifies** the installer in the background, then runs it silently with `/UPDATE=1`. `Umbra.iss` then starts `Umbra.exe --updated`. Release notes are shown once after an update, tracked through `General.LastSeenVersion`.
 
-The installer must be an **HTTPS** download from `github.com/AmineChr54/umbra/releases/download/` and named `UmbraSetup-<release version>.exe`. Control commands (`check-update`) may look for updates but never install one: installing is left to the user (tray menu or Settings → About).
+The installer must be an **HTTPS** download from `github.com/AmineChr54/umbra/releases/download/` and named `UmbraSetup-<release version>.exe`. Control commands (`check-update`) may look for updates but never install one: installing is left to the user: the one **Update now** in the tray or Settings runs `App.UpdateEverythingAsync`, which installs the widget updates first (new access through the host-drawn review), then the app update.
 
 ## The update window
 

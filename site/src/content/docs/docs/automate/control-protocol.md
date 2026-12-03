@@ -36,15 +36,16 @@ In practice, `umbractl send <command> [json]` does this for you: `umbractl send 
 
 ## Commands
 
-The authoritative list is `Protocol.Commands` in `src/Umbra/Protocol.cs`, also used for `umbractl help`. Arguments are the JSON `args` object.
+The authoritative list is `Protocol.Commands` in `src/Umbra.Core/Protocol.cs`, also used for `umbractl help`. Arguments are the JSON `args` object.
 
 | Command | Arguments |
 |---|---|
 | `status` | none |
 | `list` | none |
-| `configure` | `id`, `enabled?`, `locked?`, `x?`, `y?`, `monitor?`, `scale?` (0.5–3), `refreshSeconds?` (30–600, null = global), `opacity?` (0.2–1, null = opaque), `options?{key:value}` |
+| `configure` | `id`, `enabled?`, `x?`, `y?`, `monitor?`, `scale?` (0.5–3), `refreshSeconds?` (30–600, null = global), `opacity?` (0.2–1, null = opaque), `options?{key:value}` |
 | `add-instance`, `remove-instance` | `id` |
 | `edit-mode` | `on?` |
+| `lock-all`, `unlock-all` | none (the app-wide lock; `unlock-all` = edit mode on) |
 | `safe-mode` | `on?` |
 | `layouts` | `op?` (`list`, `save`, `apply`, `rename`, `delete`), `name`, `to?` |
 | `groups` | `op?` (`list`, `create`, `join`, `leave`, `activate`, `next`, `previous`, `reorder`, `configure`, `icon`, `delete`), `group?`, `id?`, `name?`, `index?`, `cycleSeconds?`, `icon?` |
@@ -60,10 +61,15 @@ The authoritative list is `Protocol.Commands` in `src/Umbra/Protocol.cs`, also u
 | `reload` | none |
 | `catalog` | none |
 | `install` | `id`, `acceptPermissions?` |
+| `install-local` | `path`, `acceptPermissions?` (no MCP tool) |
+| `install-url` | `url`, `acceptPermissions?`, `overwrite?` (no MCP tool) |
+| `validate-widget` | `path` |
+| `pack-widget` | `path`, `out?`, `overwrite?` (the MCP server strips `out` and `overwrite`) |
 | `update-all` | none |
 | `remove` | `id` |
 | `create-widget` | `id`, `files{path:content}`, `overwrite?` (binary files as base64) |
 | `approvals` | `id?` (read-only) |
+| `scripts` | `id?`, `op?`, `scriptId?`, `script?`: the user's own scripts; everything but reading needs the user's **Let AI agents manage my scripts** switch (see `Protocol.Commands` for every op) |
 | `data` | `id`, `op?` (`get`, `set`, `remove`, `clear`), `key?`, `value?` |
 | `privacy` | `id?` (read-only) |
 | `backup`, `restore` | `path` |
