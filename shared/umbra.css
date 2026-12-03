@@ -26,6 +26,7 @@
   --accent: #8b93ff;
   --accent-strong: #a9afff;
   --accent-soft: rgba(139, 147, 255, 0.14);
+  --on-accent: #000; /* text and icons on an accent fill; the SDK switches it to #fff for a dark accent */
 
   --up: #2fd58b;
   --down: #ff5a5f;
@@ -57,7 +58,7 @@ html, body {
 }
 
 /* An unfocused widget paints selections grey with dark text, which is unreadable on black. */
-::selection { background: rgba(139, 147, 255, 0.4); color: var(--text); }
+::selection { background: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--text); }
 @media (forced-colors: active) { ::selection { background: Highlight; color: HighlightText; } }
 
 .num { font-variant-numeric: tabular-nums; }
@@ -120,7 +121,7 @@ umbra-status[data-state="live"]:hover > span, umbra-status[data-state="stale"]:h
     --bg: Canvas; --surface-1: Canvas; --surface-2: Canvas; --surface-3: Canvas;
     --line: CanvasText; --line-strong: CanvasText;
     --text: CanvasText; --text-2: CanvasText; --text-3: CanvasText;
-    --accent: Highlight; --accent-strong: Highlight; --accent-soft: Canvas;
+    --accent: Highlight; --accent-strong: Highlight; --accent-soft: Canvas; --on-accent: HighlightText;
     --up: CanvasText; --down: CanvasText; --flat: CanvasText;
   }
   .trend-up::before { content: "\25B2\00A0"; }

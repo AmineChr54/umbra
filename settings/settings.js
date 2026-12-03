@@ -1824,7 +1824,9 @@ function applyTheme(css) {
   // umbra.css says color-scheme: dark; a light theme flips it so scrollbars, selects and date fields match.
   // Same test as applyScheme in shared/umbra.js: keep the two in step.
   const m = /rgba?\((\d+), (\d+), (\d+)/.exec(getComputedStyle(document.documentElement).backgroundColor);
-  document.documentElement.style.colorScheme = m && 0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3] > 140 ? "light" : "";
+  const light = !!m && 0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3] > 140;
+  document.documentElement.style.colorScheme = light ? "light" : "";
+  document.documentElement.dataset.scheme = light ? "light" : "dark"; // settings.css draws the eclipse art differently on light
 }
 
 // The accent from Appearance (a picked color, or the Windows accent) is one more :root rule, applied after the theme.
@@ -1833,6 +1835,21 @@ function applyAccent(css) {
   if (!css) { el && el.remove(); return; }
   if (!el) { el = document.createElement("style"); el.id = "umbra-accent"; document.head.append(el); }
   if (el.textContent !== css) el.textContent = css;
+}
+
+// --on-accent: black or white, whichever reads better on the accent now in effect (theme, then the Appearance accent).
+// Same rule as applyOnAccent in shared/umbra.js: keep the two in step.
+function applyOnAccent() {
+  const root = document.documentElement;
+  let probe = document.getElementById("umbra-accent-probe");
+  if (!probe) { probe = document.createElement("meta"); probe.id = "umbra-accent-probe"; probe.style.color = "var(--accent)"; document.head.append(probe); }
+  const m = /rgba?\((\d+), (\d+), (\d+)/.exec(getComputedStyle(probe).color);
+  if (!m) { root.style.removeProperty("--on-accent"); return; }
+  const lin = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+  const l = 0.2126 * lin(m[1]) + 0.7152 * lin(m[2]) + 0.0722 * lin(m[3]);
+  root.style.setProperty("--on-accent", l > 0.179 ? "#0a0b1a" : "#fff");
+  // A switch's knob stays white unless the accent is so light (Mono, Amber, Glacier) that white would vanish on it.
+  root.style.setProperty("--accent-knob", l > 0.5 ? "#0a0b1a" : "#fff");
 }
 
 function loadThemes() {
@@ -1918,6 +1935,7 @@ bridge && bridge.listen((m) => {
       $("#aboutVer").textContent = `Version ${m.version}`;
       applyTheme(m.themeCss);
       applyAccent(m.accentCss);
+      applyOnAccent();
       renderGeneral();
       if (!catalog && !catalogLoading && !catalogError && m.settings.general.checkForUpdates !== false) loadCatalog();
       if (!recording) renderHotkeys();
@@ -2055,7 +2073,7 @@ function renderPrivacy(list) {
       title,
       sub(w.hosts.length ? `Can reach: ${w.hosts.join(", ")}` : "Can reach no internet hosts"),
       ...(w.camera?.declared ? [sub(`Camera: timelapses (${w.camera.approved ? "approved" : "not approved yet"})`)] : []),
-      sub(w.commands.length ? "Commands: " + w.commands.map((c) => `${c.line} (${c.status})`).join("; ") : "Runs no commands"),
+      sub(w.commands.length ? "Commands: " + w.commands.map((c) => `${c.run ?? c.line} (${c.status})`).join("; ") : "Runs no commands"),
       sub(`Saved data: ${fmt(w.data.bytes)}` + (w.blocked.count ? ` \u00b7 ${w.blocked.count} blocked request(s), latest ${w.blocked.recent[w.blocked.recent.length - 1]}` : "")));
     if (w.incompatible) text.append(sub(w.incompatible));
     if (w.crashes?.stopped) text.append(sub("Stopped working: its page kept crashing, so Umbra stopped reloading it. Use Reload on the widget."));

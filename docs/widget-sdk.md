@@ -277,6 +277,13 @@ theme can change:
 | `--up`, `--down`, `--flat` | `#2fd58b`, `#ff5a5f`, `#9aa0aa` | Rising, falling and unchanged values |
 | `--radius-s`, `--radius-m`, `--radius-l` | `8px`, `12px`, `18px` | Corner radii |
 
+The SDK also sets `--on-accent` (not a theme token): `#000` or `#fff`, whichever reads better on the accent in effect
+(the theme's, a picked one or the Windows accent). Use it for text and icons on an accent fill, such as a primary
+button, instead of a fixed black: light themes have dark accents. Write `var(--on-accent, #000)` to stay correct on an
+older app. Some themes are light (Paper, Sakura, Solarized Light): `umbra.js` then sets `color-scheme: light`, so
+`light-dark(<on light>, <on dark>)` picks per theme for a colour that isn't a token, and `color-mix()` with
+`var(--text)` or `var(--accent)` gives a tint that follows the theme.
+
 **Windows contrast themes**: when Windows has a contrast theme on, the page runs with `forced-colors: active`:
 Windows replaces colors and drops `box-shadow`s and most backgrounds. `umbra.css` then maps the tokens to system
 colors (`Canvas`, `CanvasText`, `Highlight`; `--up`, `--down` and `--flat` all become `CanvasText`) and ignores theme
