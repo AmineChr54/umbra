@@ -552,6 +552,45 @@ public class ScriptsCommandLineTests
     }
 
     [Fact]
+    public async Task Scripts_maps_the_layout_flags_and_ops()
+    {
+        var (_, args) = await T("scripts", "add", "--name", "AppHost", "--kind", "powershell", "--path", "C:\\kmr\\kmr.ps1", "--args", "-Aktion toggle",
+            "--group", "KMR", "--color", "yellow", "--pin", "--ask-first", "off", "--schedule", "every 15m", "--switch");
+        var s = args["script"]!.AsObject();
+        Assert.Equal(("KMR", "yellow", true, false, "every 15m", true),
+            (s["group"]!.GetValue<string>(), s["color"]!.GetValue<string>(), s["pinned"]!.GetValue<bool>(), s["askFirst"]!.GetValue<bool>(),
+             s["schedule"]!.GetValue<string>(), s["switch"]!.GetValue<bool>()));
+
+        (_, args) = await T("scripts", "edit", "apphost", "--group", "");
+        Assert.Equal("", args["script"]!["group"]!.GetValue<string>()); // out of its group
+
+        (_, args) = await T("scripts", "group", "KMR", "--color", "blue", "--rename", "KMR2", "--position", "0", "--collapse", "on");
+        var g = args["group"]!.AsObject();
+        Assert.Equal(("group", "KMR", "blue", "KMR2", 0, true),
+            (args["op"]!.GetValue<string>(), g["name"]!.GetValue<string>(), g["color"]!.GetValue<string>(), g["newName"]!.GetValue<string>(), g["position"]!.GetValue<int>(), g["collapsed"]!.GetValue<bool>()));
+        (_, args) = await T("scripts", "group", "Old", "--delete");
+        Assert.True(args["group"]!["delete"]!.GetValue<bool>());
+
+        (_, args) = await T("scripts", "order", "Tunnel", "--widget", "script-runner", "AppHost");
+        Assert.Equal(["Tunnel", "AppHost"], args["order"]!.AsArray().Select(x => x!.GetValue<string>()));
+        Assert.Equal("script-runner", args["id"]!.GetValue<string>());
+
+        (_, args) = await T("scripts", "settings", "--layout", "list", "--check-every", "30", "--big-line", "--switches", "VPN, AppHost");
+        var set = args["settings"]!.AsObject();
+        Assert.Equal(("list", 30, true, "VPN, AppHost"),
+            (set["layout"]!.GetValue<string>(), set["checkSeconds"]!.GetValue<int>(), set["bigLine"]!.GetValue<bool>(), set["switches"]!.GetValue<string>()));
+
+        foreach (var op in new[] { "guide", "list" })
+            Assert.Equal(op, (await T("scripts", op)).Args["op"]!.GetValue<string>());
+        Assert.Equal("report", (await T("scripts", "history", "report")).Args["scriptId"]!.GetValue<string>());
+
+        await Assert.ThrowsAsync<ArgumentException>(() => T("scripts", "order"));
+        await Assert.ThrowsAsync<ArgumentException>(() => T("scripts", "settings"));
+        await Assert.ThrowsAsync<ArgumentException>(() => T("scripts", "group"));
+        await Assert.ThrowsAsync<ArgumentException>(() => T("scripts", "edit", "x", "--pin", "maybe"));
+    }
+
+    [Fact]
     public void Mcp_has_one_scripts_tool()
     {
         Assert.Contains("scripts", McpServer.ToolCommands);

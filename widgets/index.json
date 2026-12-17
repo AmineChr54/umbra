@@ -479,10 +479,10 @@
       "name": "Script Runner",
       "description": "Run your own PowerShell, Python or Bash scripts from the desktop: ones that finish (with exit code, time and output) and ones that keep running, like a tunnel or a server. Add them in Settings, give them a name, and press Run.",
       "author": "AmineChr54",
-      "version": "1.10.0",
+      "version": "1.10.1",
       "category": "developer",
       "manifestVersion": 1,
-      "changelog": "Organise lots of scripts: right-click to colour, pin, group or make a script ask before running; drag to reorder; search. Each script can have its own schedule (every N minutes or at a time on chosen weekdays), and a group can run in order. Terminal colours in the output, find / errors only / what changed, a trend line under the big line, Run again on notifications, and two new layouts.",
+      "changelog": "AI agents (umbractl scripts, MCP) can now arrange Script Runner too: groups, colours, pinned, ask first, schedules, switches with their status check and the widget's settings, with a built-in guide (umbractl scripts guide). Same opt-in switch in Settings.",
       "preview": "preview.png",
       "platforms": [
         "windows"
