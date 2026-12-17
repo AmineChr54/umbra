@@ -33,8 +33,8 @@
     }
     .ctl button:hover:not(:disabled) { background: var(--accent-soft, rgba(255,255,255,.08)); color: var(--text, #fff); }
     .ctl button:disabled { opacity: .3; cursor: default; }
-    .ctl button.main { --b: clamp(36px, calc(28 * var(--u)), 54px); background: var(--accent); color: #000; }
-    .ctl button.main:hover:not(:disabled) { background: var(--accent-strong, var(--accent)); color: #000; }
+    .ctl button.main { --b: clamp(36px, calc(28 * var(--u)), 54px); background: var(--accent); color: var(--on-accent, #000); }
+    .ctl button.main:hover:not(:disabled) { background: var(--accent-strong, var(--accent)); color: var(--on-accent, #000); }
     .ctl svg { width: 50%; height: 50%; fill: currentColor; }
     .np.no-art { padding-left: calc(var(--padh) + 4px); }
 

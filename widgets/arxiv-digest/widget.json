@@ -4,7 +4,7 @@
   "name": "arXiv Digest",
   "description": "How many papers arXiv announced today in your field, and the few that matter to you: ranked by your own weighted search, and learning from the papers you save, open and hide. Quantum physics by default; AI and other categories too.",
   "author": "AmineChr54",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "category": "info",
   "manifestVersion": 1,
   "entry": "index.html",

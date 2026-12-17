@@ -35,7 +35,7 @@ html, body { height: 100%; overflow: hidden; }
   transition: background 120ms;
 }
 .badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-.badge:hover { background: rgba(139, 147, 255, 0.26); }
+.badge:hover { background: color-mix(in srgb, var(--accent) 26%, transparent); }
 .badge[hidden] { display: none; }
 
 /* ---------- list ---------- */

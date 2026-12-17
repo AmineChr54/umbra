@@ -5,8 +5,9 @@ const $ = (id) => document.getElementById(id);
 const gridEl = $("grid"), sheet = $("sheet"), emojiMenu = $("emoji-menu");
 const fTitle = $("f-title"), fDate = $("f-date"), fTime = $("f-time"), fStart = $("f-start");
 
+// "indigo" (the first swatch and the default) is the theme's accent, so it follows the active theme; the key stays for saved events.
 const COLORS = {
-  indigo: "#8b93ff", sky: "#4cc2ff", green: "#2fd58b", amber: "#ffb35c", coral: "#ff7a59", pink: "#ff6fae",
+  indigo: "var(--accent)", sky: "#4cc2ff", green: "#2fd58b", amber: "#ffb35c", coral: "#ff7a59", pink: "#ff6fae",
 };
 const COLOR_KEYS = Object.keys(COLORS);
 const STYLES = ["dots", "bar", "ring"];
@@ -128,7 +129,7 @@ function tile(ev, s) {
   const past = !ev.period && s.dayDiff < 0;
   return `
     <div class="tile${past ? " past" : ""}" role="button" tabindex="0" data-id="${ev.id}" data-no-drag
-         style="--c:${past ? "#6b707b" : colorOf(ev)}" title="${esc(d.tip)}">
+         style="--c:${past ? "var(--text-3)" : colorOf(ev)}" title="${esc(d.tip)}">
       <div class="t-head">
         ${ev.icon ? `<span class="t-icon">${esc(ev.icon)}</span>` : ""}
         <span class="t-name">${esc(ev.title)}</span>
@@ -252,7 +253,7 @@ function paintSheet() {
   $("f-yearly").setAttribute("aria-checked", String(draft.yearly));
   $("yearly-hint").textContent = draft.yearly ? "Rolls over after the day" : "Birthdays, anniversaries";
   $("colors").innerHTML = COLOR_KEYS.map((k) =>
-    `<button type="button" class="sw" role="radio" data-color="${k}" aria-checked="${k === draft.color}" aria-label="${k}" style="--sw:${COLORS[k]}"></button>`).join("");
+    `<button type="button" class="sw" role="radio" data-color="${k}" aria-checked="${k === draft.color}" aria-label="${k === "indigo" ? "theme accent" : k}" style="--sw:${COLORS[k]}"></button>`).join("");
   const emoji = $("emoji");
   emoji.innerHTML = draft.icon ? esc(draft.icon) : ICON.smile;
   emoji.classList.toggle("empty", !draft.icon);

@@ -8,12 +8,13 @@ umbra-status { flex: none; }
 .mid { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
 .icon { width: 48px; height: 48px; flex: none; fill: none; stroke: var(--text); stroke-width: 2.2;
   stroke-linecap: round; stroke-linejoin: round; }
-.icon .sun { stroke: #ffc857; }
-.icon .moon { stroke: #c9ccff; }
-.icon .cloud { stroke: #c4c8d4; }
-.icon .rain { stroke: #6fb4ff; }
-.icon .snow { stroke: #e8f1ff; }
-.icon .bolt { stroke: #ffc857; }
+/* Clouds and snow are tints of the theme's text; sun, moon and rain keep their colour, darker on a light theme
+   (light-dark() follows the color-scheme the SDK sets; where it is unknown the icon falls back to --text). */
+.icon .sun, .icon .bolt { stroke: light-dark(#c98500, #ffc857); }
+.icon .moon { stroke: light-dark(#5b60c8, #c9ccff); }
+.icon .cloud { stroke: color-mix(in srgb, var(--text) 78%, var(--bg)); }
+.icon .rain { stroke: light-dark(#2a78d0, #6fb4ff); }
+.icon .snow { stroke: color-mix(in srgb, var(--text) 85%, #6fb4ff); }
 .temp { font-family: var(--font-display); font-size: 48px; font-weight: 600; line-height: 1; letter-spacing: -0.03em; }
 .cond { margin-top: 6px; font-size: 13px; font-weight: 500; color: var(--text); }
 .meta { margin-top: auto; display: flex; justify-content: space-between; font-size: 12px; color: var(--text-2); }

@@ -36,7 +36,7 @@ html, body { height: 100%; overflow: hidden; }
 .tag { margin-left: 6px; padding: 0 5px; border-radius: 4px; font-size: 9.5px; font-weight: 600; letter-spacing: 0.02em; color: var(--text-2); background: rgba(255,255,255,0.08); vertical-align: 1px; }
 
 .go { flex: none; height: 28px; min-width: 58px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--accent-soft); color: var(--accent-strong); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: background 120ms; }
-.go:hover:not(:disabled) { background: rgba(139,147,255,0.26); }
+.go:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 26%, transparent); }
 .go.stop { border-color: rgba(255,138,142,0.35); background: rgba(255,138,142,0.12); color: #ff8a8e; }
 .go.stop:hover:not(:disabled) { background: rgba(255,138,142,0.22); }
 .go:disabled { color: var(--text-3); background: transparent; cursor: default; }
@@ -70,7 +70,7 @@ body.resizing, body.resizing * { cursor: row-resize !important; user-select: non
 .log .note { color: #ffb454; }
 .log .dim { color: var(--text-3); }
 .log .link .tail { white-space: nowrap; }
-.log .link { color: var(--accent-strong); text-decoration: underline; text-decoration-color: rgba(139,147,255,0.45); text-underline-offset: 2px; cursor: pointer; border-radius: 2px; }
+.log .link { color: var(--accent-strong); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset: 2px; cursor: pointer; border-radius: 2px; }
 .log .link:hover { text-decoration-color: currentColor; }
 .log .link:focus-visible, .url-copy:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 .url-copy { display: inline-flex; text-decoration: none; align-items: center; justify-content: center; width: 18px; height: 16px; margin: 0 1px 0 3px; padding: 0; vertical-align: -3px; border: 0; border-radius: 4px; background: none; color: var(--text-3); cursor: pointer; }
@@ -235,7 +235,7 @@ body.resizing, body.resizing * { cursor: row-resize !important; user-select: non
 .days { display: flex; justify-content: space-between; gap: 2px; padding: 2px 6px 6px; }
 .days[hidden] { display: none; }
 .day { width: 26px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: var(--surface-3); color: var(--text-2); font: inherit; font-size: 10.5px; font-weight: 600; cursor: pointer; }
-.day.on { background: var(--accent); color: #000; }
+.day.on { background: var(--accent); color: var(--on-accent, #000); }
 .day:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .menu-btns { display: flex; justify-content: flex-end; gap: 6px; padding: 4px 4px 2px; }
 .plain { height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: none; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }

@@ -32,7 +32,7 @@ html, body { height: 100%; overflow: hidden; }
   transition: background 120ms, transform 120ms var(--ease-out);
 }
 .add svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.add:hover { background: rgba(139, 147, 255, 0.24); }
+.add:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 .add:active { transform: scale(0.94); }
 .add[hidden] { display: none; }
 
