@@ -149,5 +149,13 @@ async function beat() {
 
 const loaded = umbra.ready.then(async () => { pair = await umbra.store.get("pair", null); names = await umbra.store.get("names", null); stayAwake(); });
 umbra.every(async () => { await loaded; await beat(); if (!pop || pop.type === "menu") render(); });
+// umbra.every stops while the PC is locked or the display is off; the heartbeat goes on, so the friend sees us online
+// for as long as Umbra runs. Nothing is drawn meanwhile; umbra.every renders once on resume.
+(function beatWhilePaused() {
+  setTimeout(async () => {
+    if (umbra.settings.paused) { await loaded; await beat(); }
+    beatWhilePaused();
+  }, Math.max(15, umbra.settings.refreshSeconds || 60) * 1000);
+})();
 umbra.onSettings(render);
 umbra.store.onChange(async () => { names = await umbra.store.get("names", null); pair = await umbra.store.get("pair", null); stayAwake(); peer = pair ? { online: false, seen: 0 } : null; render(); });
