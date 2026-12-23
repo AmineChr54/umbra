@@ -1,0 +1,83 @@
+{
+  "$schema": "https://raw.githubusercontent.com/AmineChr54/umbra/main/schemas/widget.schema.json",
+  "id": "thermal-log",
+  "name": "Thermal Log",
+  "description": "How hot and how hard your PC runs, live and recorded for years: temperature, power, CPU, GPU and RAM as graphs. Mark a change, like new thermal pads, and see if it really runs cooler.",
+  "author": "AmineChr54",
+  "version": "1.0.0",
+  "category": "system",
+  "platforms": [
+    "windows"
+  ],
+  "manifestVersion": 1,
+  "minUmbraVersion": "1.23.0",
+  "entry": "index.html",
+  "preview": "preview.png",
+  "width": 360,
+  "height": 560,
+  "defaultPosition": {
+    "x": 24,
+    "y": 200
+  },
+  "permissions": {
+    "hosts": [],
+    "system": [
+      "cpu",
+      "memory",
+      "gpu"
+    ],
+    "notifications": true,
+    "commands": [
+      {
+        "id": "read-sensors",
+        "run": [
+          "powershell",
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference='SilentlyContinue'; $w='Win32_PerfFormattedData_'; function q($s){([wmisearcher]$s).Get()};",
+          "$end=[DateTime]::UtcNow.AddSeconds(100); while([DateTime]::UtcNow -lt $end){ $z=@(q ('SELECT HighPrecisionTemperature,PercentPassiveLimit FROM '+$w+'Counters_ThermalZoneInformation')); $t=($z|measure HighPrecisionTemperature -Maximum).Maximum; $l=($z|measure PercentPassiveLimit -Minimum).Minimum; $p=@(q ('SELECT PercentProcessorTime,ActualFrequency FROM '+$w+'Counters_ProcessorInformation WHERE Name=''_Total'''))[0]; $e=(@(q ('SELECT Power FROM '+$w+'PowerMeterCounter_EnergyMeter WHERE Name LIKE ''RAPL_Package%PKG'''))|measure Power -Sum).Sum;",
+          "[Console]::WriteLine('T|'+[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()+'|'+$t+'|'+$l+'|'+$p.PercentProcessorTime+'|'+$p.ActualFrequency+'|'+$e); sleep 5 }"
+        ],
+        "description": "Reads Windows' temperature, power and CPU counters every 5 seconds. Read-only, no administrator rights.",
+        "timeoutSeconds": 120
+      }
+    ]
+  },
+  "options": {
+    "title": {
+      "label": "Title",
+      "type": "text",
+      "default": "Thermal Log"
+    },
+    "hotAt": {
+      "label": "Hot from (°C)",
+      "type": "number",
+      "default": 85,
+      "min": 50,
+      "max": 105,
+      "step": 1,
+      "hint": "The red line in the graph. Minutes at or above it count as hot from then on."
+    },
+    "hotMinutes": {
+      "label": "Warn when hot for (minutes)",
+      "type": "number",
+      "default": 20,
+      "min": 0,
+      "max": 600,
+      "step": 5,
+      "group": "Warnings",
+      "hint": "0 for never. Also switch on Allow notifications for this widget."
+    },
+    "heavyHours": {
+      "label": "Remind me after heavy load for (hours)",
+      "type": "number",
+      "default": 4,
+      "min": 0,
+      "max": 24,
+      "step": 0.5,
+      "group": "Warnings",
+      "hint": "Heavy means the CPU is at 50 % or more. 0 for never."
+    }
+  }
+}

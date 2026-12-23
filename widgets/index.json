@@ -592,6 +592,44 @@
       ]
     },
     {
+      "id": "thermal-log",
+      "name": "Thermal Log",
+      "description": "How hot and how hard your PC runs, live and recorded for years: temperature, power, CPU, GPU and RAM as graphs. Mark a change, like new thermal pads, and see if it really runs cooler.",
+      "author": "AmineChr54",
+      "version": "1.0.0",
+      "category": "system",
+      "manifestVersion": 1,
+      "minUmbraVersion": "1.23.0",
+      "preview": "preview.png",
+      "platforms": [
+        "windows"
+      ],
+      "hosts": [],
+      "system": [
+        "cpu",
+        "memory",
+        "gpu"
+      ],
+      "notifications": true,
+      "commands": [
+        {
+          "id": "read-sensors",
+          "run": "powershell -NoProfile -NonInteractive -Command \"$ErrorActionPreference='SilentlyContinue'; $w='Win32_PerfFormattedData_'; function q($s){([wmisearcher]$s).Get()};\" \"$end=[DateTime]::UtcNow.AddSeconds(100); while([DateTime]::UtcNow -lt $end){ $z=@(q ('SELECT HighPrecisionTemperature,PercentPassiveLimit FROM '+$w+'Counters_ThermalZoneInformation')); $t=($z|measure HighPrecisionTemperature -Maximum).Maximum; $l=($z|measure PercentPassiveLimit -Minimum).Minimum; $p=@(q ('SELECT PercentProcessorTime,ActualFrequency FROM '+$w+'Counters_ProcessorInformation WHERE Name=''_Total'''))[0]; $e=(@(q ('SELECT Power FROM '+$w+'PowerMeterCounter_EnergyMeter WHERE Name LIKE ''RAPL_Package%PKG'''))|measure Power -Sum).Sum;\" \"[Console]::WriteLine('T|'+[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()+'|'+$t+'|'+$l+'|'+$p.PercentProcessorTime+'|'+$p.ActualFrequency+'|'+$e); sleep 5 }\"",
+          "description": "Reads Windows' temperature, power and CPU counters every 5 seconds. Read-only, no administrator rights."
+        }
+      ],
+      "files": [
+        "README.md",
+        "icon.png",
+        "index.html",
+        "log.js",
+        "preview.png",
+        "thermal.css",
+        "thermal.js",
+        "widget.json"
+      ]
+    },
+    {
       "id": "todo",
       "name": "To Do",
       "description": "Today's tasks with repeats, streaks and a calm progress bar. Drag tasks into your own order; right-click one to color it, mark it important, number your plan or move it to tomorrow. Keys: N add, arrows select, Space done, F2 or E rename, Alt+arrows move, I, O, T, Del. Everything stays on your PC.",

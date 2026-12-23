@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Thermal Log</title>
+  <link rel="stylesheet" href="https://umbra.local/shared/umbra.css">
+  <link rel="stylesheet" href="thermal.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title">Thermal Log</h1>
+    <button id="copy" class="quiet" data-no-drag title="Copy the shown range as a table (CSV)">Copy data</button>
+  </header>
+
+  <section class="now">
+    <div class="temp"><span id="temp">--</span><small>°C</small></div>
+    <div class="state">
+      <p id="word" data-level="none"><i></i><span>Starting</span></p>
+      <p id="detail"></p>
+    </div>
+  </section>
+
+  <section id="ask" hidden>
+    <p id="ask-text">Umbra asks once before a widget may read the temperature sensor.</p>
+    <button id="allow" class="primary" data-no-drag>Allow and start recording</button>
+  </section>
+
+  <dl class="tiles">
+    <div><dt>CPU</dt><dd id="t-cpu">--</dd><dd class="sub" id="t-mhz"></dd></div>
+    <div><dt>Chip power</dt><dd id="t-watts">--</dd><dd class="sub" id="t-limit"></dd></div>
+    <div><dt>GPU</dt><dd id="t-gpu">--</dd></div>
+    <div><dt>RAM</dt><dd id="t-ram">--</dd></div>
+  </dl>
+
+  <nav id="ranges" data-no-drag aria-label="Time range">
+    <button data-range="1h">1 h</button><button data-range="24h">24 h</button><button data-range="7d">7 days</button><button data-range="30d">30 days</button><button data-range="1y">1 year</button>
+  </nav>
+
+  <section class="charts" id="charts">
+    <p class="cap"><b>Temperature</b><span id="read-temp" class="num"></span></p>
+    <div class="plot big" id="plot-temp"></div>
+    <p class="cap"><span id="metrics" data-no-drag><button data-metric="watts">Power</button><button data-metric="cpu">CPU</button><button data-metric="gpu">GPU</button><button data-metric="ram">RAM</button></span><span id="read-metric" class="num"></span></p>
+    <div class="plot" id="plot-metric"></div>
+    <p id="nodata" hidden></p>
+  </section>
+
+  <dl class="stats">
+    <div><dt>Average</dt><dd id="s-avg">--</dd></div>
+    <div><dt>Peak</dt><dd id="s-peak">--</dd></div>
+    <div><dt>Heavy load</dt><dd id="s-heavy">--</dd></div>
+    <div><dt id="s-hot-l">Hot</dt><dd id="s-hot">--</dd></div>
+  </dl>
+
+  <section class="marks">
+    <p class="cap"><b>Changes</b><button id="add" class="quiet" data-no-drag>+ Mark a change</button></p>
+    <form id="form" hidden data-no-drag>
+      <input id="label" maxlength="60" placeholder="New thermal pads" aria-label="What did you change?" autocomplete="off" spellcheck="false">
+      <button class="primary">Save</button>
+    </form>
+    <ul id="marks"></ul>
+  </section>
+</main>
+<script src="https://umbra.local/shared/umbra.js"></script>
+<script src="log.js"></script>
+<script src="thermal.js"></script>
+</body>
+</html>
