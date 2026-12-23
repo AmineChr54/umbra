@@ -26,6 +26,10 @@ const date = (t, o = { day: "numeric", month: "short" }) => new Date(t).toLocale
 // ---------- recording ----------
 
 function take(samples) {
+  // A clock that was ahead and got corrected leaves a newest time, and printed lines, from the future: forget the one, skip the others.
+  const latest = Date.now() + 10 * L.SEC;
+  if (lastAt > latest) lastAt = L.lastEnd(log, Date.now());
+  samples = samples.filter((s) => s.at <= latest);
   for (const s of samples) {
     if (s.at <= lastAt) continue;
     lastAt = s.at;
@@ -42,7 +46,8 @@ const load = (m) => ({ gpu: m.gpu?.percent ?? null, ram: m.memory?.percent ?? nu
 function closeMinute(next) {
   // Behind another tab the page looks at GPU and RAM only once a minute, so a minute without its own look uses the newest one.
   if (!bucket.sys.length && machine) bucket.sys.push(load(machine));
-  if (bucket.samples.length && L.addMinute(log, L.minuteRow(bucket.start, bucket.samples, bucket.sys, hotAt()))) {
+  if (bucket.samples.length) {
+    L.addMinute(log, L.minuteRow(bucket.start, bucket.samples, bucket.sys, hotAt()));
     dirty = true;
     warn();
     if (Date.now() - savedAt > 5 * L.MIN) save();
@@ -116,7 +121,7 @@ async function warn() {
   };
   const hot = L.streak(log.minutes, L.HOT, now), heavy = L.streak(log.minutes, L.HEAVYMIN, now);
   await check("hot", opt("hotMinutes", 20), hot, `Hot for ${span(hot)}`, `Your PC has been at ${hotAt()} °C or more. Give it a break or check the vents.`);
-  await check("heavy", opt("heavyHours", 4) * 60, heavy, `Heavy load for ${span(heavy)}`, `It's at ${whole(live?.temp)} °C now.`);
+  await check("heavy", opt("heavyHours", 4) * 60, heavy, `Heavy load for ${span(heavy)}`, live?.temp == null ? "Time for a break?" : `It's at ${whole(live.temp)} °C now.`);
 }
 
 // ---------- drawing ----------
@@ -333,7 +338,7 @@ $("charts").onpointerleave = () => { hover = null; draw(); };
   ui = { ...ui, ...(await umbra.store.get("ui", {})) };
   if (!L.RANGES[ui.range]) ui.range = "24h";
   if (!METRICS[ui.metric]) ui.metric = "watts";
-  lastAt = log.minutes.length ? log.minutes[log.minutes.length - 1][L.T] + L.MIN - 1 : 0;
+  lastAt = L.lastEnd(log, Date.now());
 
   record();
   await tick();
@@ -347,7 +352,7 @@ $("charts").onpointerleave = () => { hover = null; draw(); };
   schedule();
   new ResizeObserver(() => draw()).observe($("charts"));
   umbra.onSettings(() => { schedule(); render(); });
-  umbra.onTimeChanged(() => { lastAt = Math.min(lastAt, Date.now()); render(); });
+  umbra.onTimeChanged(render);
   umbra.store.onChange(async (key) => { if (key === null || key === "log") { await reload(); dirty = false; render(); } });
   document.addEventListener("visibilitychange", () => { schedule(); if (document.hidden) save(); else tick(); });
   window.addEventListener("pagehide", save);

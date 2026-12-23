@@ -1,8 +1,9 @@
 // Thermal Log's recording and arithmetic, without any DOM, so tests/widgets/thermal-log.test.mjs can run it in Node.
 (() => {
   const SEC = 1000, MIN = 60 * SEC, HOUR = 60 * MIN, DAY = 24 * HOUR;
-  // How long each resolution is kept. All three together stay far below umbra.store's 1 MB.
-  const KEEP = { minutes: 26 * HOUR, hours: 92 * DAY, days: 3 * 366 * DAY };
+  // How many rows of each resolution are kept: 26 hours, 3 months and 3 years. Counted, not dated, so a wrong clock can't
+  // make the whole history look old. All three together stay far below umbra.store's 1 MB.
+  const KEEP = { minutes: 26 * 60, hours: 92 * 24, days: 3 * 366 };
   const HEAVY = 50; // percent CPU from which a minute counts as heavy load
   const round = (v, d = 1) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
   const mean = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
@@ -61,38 +62,42 @@
   const hourOf = (t) => new Date(t).setMinutes(0, 0, 0);
   const dayOf = (t) => new Date(t).setHours(0, 0, 0, 0);
 
-  /** `coarse` with the periods touched since `since` worked out again from `fine`. Older rows stay: their minutes may be gone already. */
-  function rollup(coarse, fine, startOf, since) {
-    const from = startOf(since), groups = new Map();
-    for (const r of fine) {
-      if (r[T] < from) continue;
-      const k = startOf(r[T]);
-      if (!groups.has(k)) groups.set(k, []);
-      groups.get(k).push(r);
-    }
-    return [...coarse.filter((r) => r[T] < from), ...[...groups].map(([k, rows]) => combine(k, rows))].sort((a, b) => a[T] - b[T]);
+  /** Puts `row` in its place by time. A row that is already there for that time is replaced. */
+  function put(rows, row) {
+    let i = rows.length;
+    while (i > 0 && rows[i - 1][T] >= row[T]) i--;
+    rows.splice(i, rows[i]?.[T] === row[T] ? 1 : 0, row);
+  }
+
+  /** Works out the period of `coarse` that holds `t` again from `fine`, unless part of its minutes are gone and the old row knows more. */
+  function rollup(coarse, fine, startOf, t) {
+    const start = startOf(t), rows = fine.filter((r) => startOf(r[T]) === start);
+    if (!rows.length) return;
+    const row = combine(start, rows), old = coarse.find((r) => r[T] === start);
+    if (!old || row[N] >= old[N]) put(coarse, row);
   }
 
   const emptyLog = () => ({ minutes: [], hours: [], days: [], segments: [{ from: 0, label: "", bins: {} }] });
 
-  /** Adds a finished minute: to the three resolutions and to the current segment's temperature-by-power table. */
+  /**
+   * Adds a finished minute: to the three resolutions and to the current segment's temperature-by-power table.
+   * Rows with a later time are no obstacle: they come from a clock that was ahead and has been corrected since.
+   */
   function addMinute(log, row) {
-    const last = log.minutes[log.minutes.length - 1];
-    if (last && row[T] <= last[T]) return false; // the clock went back or the minute is already in
-    log.minutes.push(row);
-    log.hours = rollup(log.hours, log.minutes, hourOf, row[T]);
-    log.days = rollup(log.days, log.hours, dayOf, row[T]);
-    for (const k of Object.keys(KEEP)) {
-      const cut = row[T] - KEEP[k];
-      if (log[k].length && log[k][0][T] < cut) log[k] = log[k].filter((r) => r[T] >= cut);
-    }
+    put(log.minutes, row);
+    rollup(log.hours, log.minutes, hourOf, row[T]);
+    rollup(log.days, log.hours, dayOf, row[T]);
+    for (const k of Object.keys(KEEP))
+      while (log[k].length > KEEP[k]) { // the end that is further from now goes: normally the oldest, else leftovers of a clock that was ahead
+        const rows = log[k];
+        if (row[T] - rows[0][T] >= rows[rows.length - 1][T] - row[T]) rows.shift(); else rows.pop();
+      }
     const key = binOf(row);
     if (key) {
       const bins = log.segments[log.segments.length - 1].bins;
       const b = bins[key] || [0, 0];
       bins[key] = [b[0] + 1, round(b[1] + row[AVG])];
     }
-    return true;
   }
 
   // ---------- before and after a change ----------
@@ -161,10 +166,17 @@
     let end = null, start = null;
     for (let i = minutes.length - 1; i >= 0; i--) {
       const r = minutes[i];
+      if (r[T] > now) continue;
       if ((start ?? now) - r[T] > GRACE + MIN) break;
       if (r[column]) { end ??= r[T] + MIN; start = r[T]; }
     }
     return start == null ? 0 : Math.round((end - start) / MIN);
+  }
+
+  /** The end of the newest minute that isn't in the future, so output from before it isn't counted again. */
+  function lastEnd(log, now) {
+    for (let i = log.minutes.length - 1; i >= 0; i--) if (log.minutes[i][T] <= now) return log.minutes[i][T] + MIN - 1;
+    return 0;
   }
 
   /** What was saved, checked: a damaged or foreign value must not stop the widget from recording. */
@@ -189,6 +201,6 @@
   }
 
   const api = { SEC, MIN, HOUR, DAY, KEEP, RANGES, T, AVG, PEAK, CPU, WATTS, GPU, RAM, LIMITED, HOT, HEAVYMIN, N,
-    parse, minuteRow, combine, rollup, emptyLog, addMinute, mark, unmark, compare, view, summary, streak, restore, csv, hourOf, dayOf };
+    parse, minuteRow, combine, rollup, emptyLog, addMinute, mark, unmark, compare, view, summary, streak, lastEnd, restore, csv, hourOf, dayOf };
   if (typeof module !== "undefined") module.exports = api; else window.ThermalLog = api;
 })();

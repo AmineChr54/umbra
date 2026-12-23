@@ -45,18 +45,57 @@ test("hours and days are weighted by recorded minutes and keep the highest peak"
 test("old minutes go, but their hours and days stay complete", () => {
   const log = L.emptyLog(), t = at(2026, 12, 1);
   fill(log, t, 3 * 24 * 60, (x) => row(x, 60));
-  assert.ok(log.minutes.length <= 26 * 60 + 1);
+  assert.ok(log.minutes.length === L.KEEP.minutes);
   assert.equal(log.hours.length, 72);
   assert.ok(log.hours.every((r) => r[L.N] === 60));
   assert.ok(log.days.every((r) => r[L.N] === 24 * 60));
 });
 
-test("a minute that is already in, or before the last one, is not added twice", () => {
+test("the same minute again replaces its row instead of adding one", () => {
   const log = L.emptyLog();
-  assert.equal(L.addMinute(log, row(10 * MIN, 60)), true);
-  assert.equal(L.addMinute(log, row(10 * MIN, 60)), false);
-  assert.equal(L.addMinute(log, row(5 * MIN, 60)), false);
-  assert.equal(log.segments[0].bins.w1[0], 1);
+  L.addMinute(log, row(10 * MIN, 60));
+  L.addMinute(log, row(10 * MIN, 64));
+  assert.deepEqual(log.minutes.map((r) => r[L.AVG]), [64]);
+  assert.equal(log.hours[0][L.N], 1);
+});
+
+test("a clock that is years ahead costs no history, and recording goes on once it is right again", () => {
+  const log = L.emptyLog(), t = at(2026, 12, 1), wrong = at(2031, 5, 1);
+  fill(log, t, 2 * 24 * 60, (x) => row(x, 60));
+  fill(log, wrong, 10, (x) => row(x, 60, { hot: 1 }));
+  assert.equal(log.hours.filter((r) => r[L.T] < wrong && r[L.N] === 60).length, 48);
+  assert.equal(log.days.filter((r) => r[L.T] < wrong).length, 2);
+  const back = t + 2 * DAY, now = back + 600 * MIN;
+  assert.equal(L.lastEnd(log, back), back - 1);
+  fill(log, back, 600, (x) => row(x, 70));
+  assert.equal(log.minutes.filter((r) => r[L.T] >= back && r[L.T] < now).length, 600);
+  assert.equal(log.days.find((r) => r[L.T] === back)[L.N], 600);
+  assert.equal(L.streak(log.minutes, L.HOT, now), 0); // the hot minutes "in 2031" are not now
+  assert.ok(L.view(log, "24h", now).rows.every((r) => r[L.T] <= now));
+});
+
+test("after a long time with a clock ahead, its leftovers go first and new minutes stay", () => {
+  const log = L.emptyLog(), t = at(2026, 12, 1);
+  fill(log, t + 400 * DAY, L.KEEP.minutes + 50, (x) => row(x, 60));
+  fill(log, t, 300, (x) => row(x, 70));
+  assert.equal(log.minutes.length, L.KEEP.minutes);
+  assert.equal(log.minutes.filter((r) => r[L.T] < t + DAY).length, 300);
+  assert.equal(log.hours.filter((r) => r[L.T] < t + DAY && r[L.N] === 60).length, 5);
+});
+
+test("a clock that is behind for a while neither erases nor overwrites complete hours", () => {
+  const log = L.emptyLog(), t = at(2026, 12, 1);
+  fill(log, t, 3 * 24 * 60, (x) => row(x, 60));
+  fill(log, t + 5 * HOUR, 3, (x) => row(x, 90)); // minutes of that hour are long gone, only its row is left
+  const hour = log.hours.find((r) => r[L.T] === t + 5 * HOUR);
+  assert.equal(hour[L.N], 60);
+  assert.equal(hour[L.AVG], 60);
+  assert.equal(log.hours.length, 72);
+});
+
+test("the longest reminder can be reached with the minutes that are kept", () => {
+  assert.ok(manifest.options.heavyHours.max * 60 < L.KEEP.minutes);
+  assert.ok(manifest.options.hotMinutes.max < L.KEEP.minutes);
 });
 
 test("three full years fit far below the 1 MB of umbra.store", () => {
@@ -130,7 +169,8 @@ test("damaged saved data is dropped, good data survives a round trip", () => {
     const log = L.restore(bad);
     assert.equal(log.minutes.length + log.hours.length, 0);
     assert.equal(log.segments.length, 1);
-    assert.equal(L.addMinute(log, row(MIN, 60)), true);
+    L.addMinute(log, row(MIN, 60));
+    assert.equal(log.minutes.length, 1);
   }
   const log = L.emptyLog();
   fill(log, at(2026, 12, 1), 90, (x) => row(x, 60));
