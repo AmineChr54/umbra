@@ -58,6 +58,11 @@ public class ReportDetailsTests
     [InlineData("[clock] store my secret note failed: too large", "secret|note")]
     [InlineData("[clock] blocked fetch: my secret note", "secret|note")]
     [InlineData("[clock] blocked fetch: https://my secret note/x", "secret|note")]
+    [InlineData("[clock] blocked fetch: https://api.example.com/ my secret note", "secret|note")]
+    [InlineData("[clock] sandbox blocked https://bob:pw@api.example.com/places/tunis", "bob|pw|tunis")]
+    [InlineData("[clock] sandbox blocked navigation to data:text/html,my secret note", "secret|note")]
+    [InlineData("[clock] page asked: my secret note (press 3 ms ago)", "secret|note")]
+    [InlineData("[clock] command approval revoked (backup-client-acme)", "backup|acme")]
     [InlineData("[clock] run by jdoe on jdoe-pc", "jdoe")]
     public void Log_lines_lose_paths_urls_titles_and_names(string line, string gone)
     {
@@ -71,6 +76,17 @@ public class ReportDetailsTests
     {
         Assert.EndsWith("] run '...' exit 1", ReportDetails.Log([L("[clock] run 'my-script' exit 1")], "clock", [])[0]);
         Assert.EndsWith("] store failed: too large", ReportDetails.Log([L("[clock] store set failed: too large")], "clock", [])[0]);
+    }
+
+    [Fact]
+    public void Script_ids_never_reach_the_details()
+    {
+        // Every line the host writes about a script, with an id made from the user's title.
+        string[] lines = ["user script '{0}' added", "user script '{0}' changed by an AI agent (umbractl/MCP)", "user script '{0}' deleted", "user script '{0}' skipped: command '{0}': bad",
+            "command '{0}' approved", "command approval revoked ({0})", "command '{0}' refused by the user", "run '{0}' (C:\\x\\{0}.exe)", "run '{0}' as administrator (/opt/{0})",
+            "'{0}' exit 1 (timed out) in 5 ms", "'{0}' started, keeps running (C:\\{0})", "'{0}' ended, restart in 5 s", "'{0}' not restarted: Command '{0}' is already running"];
+        foreach (var l in lines)
+            Assert.DoesNotContain("acme", ReportDetails.Log([L("[clock] " + string.Format(l, "backup-client-acme"))], "clock", Names)[0]);
     }
 
     [Fact]

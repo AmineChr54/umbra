@@ -54,9 +54,12 @@ static class ReportDetails
     // The host quotes ids and text it was given (script ids made from the user's title, a page's tab icon name). From the
     // first to the last quote of the line, so a quote inside the text can't end it early.
     static readonly Regex Quoted = new(@"(?<!\w)'.*'|"".*""", RegexOptions.CultureInvariant);
-    // Page-written words the host logs without quotes: the operation of a refused call, and a fetch address that is no URL.
+    // Given text that the host logs without quotes: a refused call's operation, a blocked address, a revoked script id.
     static readonly Regex PageOp = new(@"\] (store|images|timelapse) .*? failed:", RegexOptions.CultureInvariant);
-    static readonly Regex BadFetch = new(@"\] blocked fetch: (?!https?://[A-Za-z0-9.-]{1,253}(?::\d{1,5})?(?:[/?#]|$)).*$", RegexOptions.CultureInvariant);
+    static readonly Regex Asked = new(@"\] page asked: .*$", RegexOptions.CultureInvariant);
+    static readonly Regex Revoked = new(@"\] command approval revoked .*$", RegexOptions.CultureInvariant);
+    static readonly Regex Blocked = new(@"\] (blocked fetch:|sandbox blocked(?: navigation to| new window for)?) (.*)$", RegexOptions.CultureInvariant);
+    static readonly Regex HostName = new(@"^[A-Za-z0-9.-]{1,253}$", RegexOptions.CultureInvariant);
     static readonly Regex Url = new(@"\b([a-z][a-z0-9+.-]*)://(?:[^\s/@'""]*@)?([^\s/?#'""]+)[^\s'""]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     // To the end of the quoted part or line: a folder name may contain spaces, so nothing after a path's start is kept.
     static readonly Regex WindowsPath = new(@"(?:(?<![A-Za-z])[A-Za-z]:|\\)[\\/][^'""()]*", RegexOptions.CultureInvariant);
@@ -74,7 +77,10 @@ static class ReportDetails
     static string Strip(string l)
     {
         l = Notify.Replace(l, "] notify: (title left out)");
-        l = BadFetch.Replace(l, "] blocked fetch: (address left out)");
+        l = Asked.Replace(l, "] page asked");
+        l = Revoked.Replace(l, "] command approval revoked");
+        l = Blocked.Replace(l, m => $"] {m.Groups[1].Value} " + (Uri.TryCreate(m.Groups[2].Value, UriKind.Absolute, out var u) && HostName.IsMatch(u.Host)
+            ? $"{u.Scheme}://{u.Host}" : "(address left out)"));
         l = PageOp.Replace(l, "] $1 failed:");
         l = Quoted.Replace(l, "'...'");
         l = Url.Replace(l, "$1:||$2"); // hides :// from the path rules
