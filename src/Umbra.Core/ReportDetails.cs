@@ -16,7 +16,7 @@ sealed record ReportHost(GeneralSettings General, string Engine, TimeSpan Uptime
 /// <summary>
 /// The "Technical details" of a problem report: plain text the user reads in full before sending and can switch off.
 /// Holds numbers and switches plus the last log lines the host wrote about that one widget. Never option values, widget
-/// data, notification titles, monitor names, paths or full URLs (only a URL's host stays).
+/// data, script names, notification titles, text a page wrote, monitor names, paths or full URLs (only a URL's host stays).
 /// </summary>
 static class ReportDetails
 {
@@ -51,6 +51,12 @@ static class ReportDetails
 
     static readonly Regex Entry = new(@"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}  \[([^\]]+)\] ", RegexOptions.CultureInvariant);
     static readonly Regex Notify = new(@"\] notify: .*$", RegexOptions.CultureInvariant);
+    // The host quotes ids and text it was given (script ids made from the user's title, a page's tab icon name). From the
+    // first to the last quote of the line, so a quote inside the text can't end it early.
+    static readonly Regex Quoted = new(@"(?<!\w)'.*'|"".*""", RegexOptions.CultureInvariant);
+    // Page-written words the host logs without quotes: the operation of a refused call, and a fetch address that is no URL.
+    static readonly Regex PageOp = new(@"\] (store|images|timelapse) .*? failed:", RegexOptions.CultureInvariant);
+    static readonly Regex BadFetch = new(@"\] blocked fetch: (?!https?://[A-Za-z0-9.-]{1,253}(?::\d{1,5})?(?:[/?#]|$)).*$", RegexOptions.CultureInvariant);
     static readonly Regex Url = new(@"\b([a-z][a-z0-9+.-]*)://(?:[^\s/@'""]*@)?([^\s/?#'""]+)[^\s'""]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     // To the end of the quoted part or line: a folder name may contain spaces, so nothing after a path's start is kept.
     static readonly Regex WindowsPath = new(@"(?:(?<![A-Za-z])[A-Za-z]:|\\)[\\/][^'""()]*", RegexOptions.CultureInvariant);
@@ -61,8 +67,18 @@ static class ReportDetails
     {
         var widget = InstanceId.WidgetOf(instance);
         var mine = log.Where(l => Entry.Match(l) is { Success: true } m && (m.Groups[1].Value == instance || m.Groups[1].Value == widget)).TakeLast(LogLines)
-            .Select(l => UnixPath.Replace(WindowsPath.Replace(Url.Replace(Notify.Replace(l, "] notify: (title left out)"), "$1:||$2"), "<path>"), "<path>").Replace(":||", "://"));
+            .Select(Strip);
         return LogScrub.Scrub(mine, [], names).Select(l => l.Length > MaxLine ? l[..(MaxLine - 1)] + "…" : l).ToList();
+    }
+
+    static string Strip(string l)
+    {
+        l = Notify.Replace(l, "] notify: (title left out)");
+        l = BadFetch.Replace(l, "] blocked fetch: (address left out)");
+        l = PageOp.Replace(l, "] $1 failed:");
+        l = Quoted.Replace(l, "'...'");
+        l = Url.Replace(l, "$1:||$2"); // hides :// from the path rules
+        return UnixPath.Replace(WindowsPath.Replace(l, "<path>"), "<path>").Replace(":||", "://");
     }
 
     /// <summary>Text for the wire: control characters out, at most <see cref="ProblemReport.MaxDetails"/> characters; null when empty.</summary>

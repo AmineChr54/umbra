@@ -251,6 +251,8 @@ public static class ProblemReport
             }
             else if (extras.Picture is not null && node?["picture"]?.GetValue<bool>() != true)
                 note = "Your text arrived, but the server couldn't take the picture today.";
+            else if (node?["ok"] is not null && node["picture"] is null && (extras.Kind is not null || ReportDetails.Clean(extras.Details) is not null))
+                note = "Your text arrived, but the server couldn't take the type or technical details."; // an older relay drops what it doesn't know
             if (node?["ok"]?.GetValue<bool>() == true) { Log.Write("Problem report sent"); return (null, note); }
             var err = Error(node) ?? "unknown answer";
             Log.Write($"Problem report refused: {err}");

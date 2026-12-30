@@ -52,12 +52,25 @@ public class ReportDetailsTests
     [InlineData("[clock] failed: ~/My Notes/x.json", "Notes|x.json")]
     [InlineData("[clock] blocked fetch: https://bob:pw@api.example.com/v1/places/tunis?key=SECRET", "bob|pw|places|tunis|SECRET")]
     [InlineData("[clock] notify: Dentist at 14:00 with Dr. Who", "Dentist|Who")]
+    [InlineData("[clock] user script 'backup-client-acme' added", "backup|acme")]
+    [InlineData("[clock] 'backup-client-acme' exit 1 in 20 ms", "backup|acme")]
+    [InlineData("[clock] tab icon suggestion ignored: 'it's my secret note' and more' is not a bundled tab icon", "secret|note|more")]
+    [InlineData("[clock] store my secret note failed: too large", "secret|note")]
+    [InlineData("[clock] blocked fetch: my secret note", "secret|note")]
+    [InlineData("[clock] blocked fetch: https://my secret note/x", "secret|note")]
     [InlineData("[clock] run by jdoe on jdoe-pc", "jdoe")]
     public void Log_lines_lose_paths_urls_titles_and_names(string line, string gone)
     {
         var s = Assert.Single(ReportDetails.Log([L(line)], "clock", Names));
         foreach (var g in gone.Split('|')) Assert.DoesNotContain(g, s, StringComparison.OrdinalIgnoreCase);
         Assert.StartsWith(L("[clock] "), s);
+    }
+
+    [Fact]
+    public void What_the_host_says_about_quoted_text_stays()
+    {
+        Assert.EndsWith("] run '...' exit 1", ReportDetails.Log([L("[clock] run 'my-script' exit 1")], "clock", [])[0]);
+        Assert.EndsWith("] store failed: too large", ReportDetails.Log([L("[clock] store set failed: too large")], "clock", [])[0]);
     }
 
     [Fact]

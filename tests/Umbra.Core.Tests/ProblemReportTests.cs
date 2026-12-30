@@ -192,6 +192,8 @@ public class ProblemReportTests
         Assert.NotNull((await SendWith(ctx, new(Picture: Jpeg), """{"ok":true,"picture":false}""")).Note);
         var fine = await SendWith(ctx, new(Picture: Jpeg), """{"ok":true,"picture":true}""");
         Assert.Equal((null, null), (fine.Error, fine.Note));
+        Assert.NotNull((await SendWith(About, new("idea", "Engine: x"), """{"ok":true}""")).Note); // an older relay drops them silently
+        Assert.Null((await SendWith(About, new("idea", "Engine: x"), """{"ok":true,"picture":false}""")).Note);
         var busy = await SendWith(ctx, new(Picture: Jpeg), """{"error":"busy, try again tomorrow"}""");
         Assert.Single(busy.Sent);
         Assert.NotNull(busy.Error);
