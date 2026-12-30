@@ -486,10 +486,17 @@ sealed class Control(IUmbraHost app)
                       ?? throw new CommandException("No installed widget takes your own scripts (install Script Runner first)")
                     : Target(a);
                 var op = a["op"] is null ? "list" : Str(a, "op");
-                var ctx = new AgentScripts.Context(app.Commands, m, app.Settings.General.AgentScripts, app.Settings.For(m, inst).Enabled, app.HasOpenWindow(m.Id));
+                var ws = app.Settings.For(m, inst);
+                var ctx = new AgentScripts.Context(app.Commands, m, app.Settings.General.AgentScripts, ws.Enabled, app.HasOpenWindow(m.Id), inst, ws.Options);
                 JsonNode? result;
                 try { result = await AgentScripts.ExecuteAsync(ctx, op, a); }
                 catch (WidgetCommandException ex) { throw new CommandException(ex.Message); }
+                finally
+                {
+                    // Groups, colours, schedules (the copy's store) and switches/settings (its options) reach the widget live.
+                    if (ctx.StoreChanged) app.Window(inst)?.StoreChanged(ScriptLayout.StoreKey);
+                    if (ctx.OptionsChanged) { app.SaveSettings(); app.Window(inst)?.PushSettings(); }
+                }
                 if (!AgentScripts.IsRead(op)) { app.CommandsChanged(m.Id); app.SettingsChangedElsewhere(); }
                 return result;
             }

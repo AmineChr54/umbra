@@ -77,20 +77,31 @@ group. A script you delete drops out of it.
 
 Switch on **Let AI agents manage my scripts** under *Your scripts* in Settings, and an AI agent (Claude Code or any MCP
 client through `umbractl mcp`, or a script using `umbractl`) can add, edit, delete, approve, run and stop your scripts:
-write a health check and run it, start a dev server and read its output, restart a tunnel.
+write a health check and run it, start a dev server and read its output, restart a tunnel. It can also arrange the
+widget: groups, colours, pinned, *Ask before running*, schedules, switches with their status check, and the widget's
+options. `umbractl scripts guide` (MCP: `op: "guide"`) is the manual agents read first.
 
 ```powershell
-umbractl scripts                                            # every script: id, command line, approved, running
-umbractl scripts add --name "Disk check" --kind powershell --code-file .\disk.ps1
+umbractl scripts                                            # every script: id, command line, approved, running, group, switch, last run
+umbractl scripts guide                                      # how switches, status checks, groups and schedules work
+umbractl scripts add --name "Disk check" --kind powershell --code-file .\disk.ps1 --group Health --color blue --schedule "every 30m"
 umbractl scripts run "Disk check"                           # waits, then prints exit code, stdout, stderr
 umbractl scripts start tunnel; umbractl scripts output tunnel; umbractl scripts stop tunnel
+umbractl scripts add --name VPN --kind powershell --path C:\scripts\vpn.ps1 --args "-Toggle" --switch   # plus a "VPN status" script
+umbractl scripts edit reset --ask-first --color red         # layout flags alone don't touch the command
+umbractl scripts group Health --rename Checks --position 0  # also --color, --collapse on|off, --delete (keeps its scripts)
+umbractl scripts order tunnel "Disk check"                  # these first
+umbractl scripts settings --layout list --check-every 30    # the widget copy's options
+umbractl scripts history "Disk check"                       # the runs the widget recorded
 ```
 
 - Off (the default): agents can only list your scripts (names and command lines), not read their output or change anything.
 - Only you can switch it on, in Settings. No command, MCP tool or restored backup can.
 - What an agent saves is approved like what you save in Settings, and it runs as you, with your files. Leave the switch on
   only while you use agents you trust.
-- Scripts that run as administrator stay yours: agents can't create, change, approve, start or delete them.
+- Scripts that run as administrator stay yours: agents can't create, change, approve, start or delete them (only put
+  them in a group, colour or pin them).
+- Arranging, schedules, settings and *history* (your scripts' output) need the switch too; listing and the guide don't.
 - Runs an agent starts don't appear in the widget's *Earlier runs*; the agent gets the result directly.
 
 ## Switches (a VPN, a tunnel)

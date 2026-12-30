@@ -267,22 +267,81 @@ static class CommandLine
         _ => throw new ArgumentException($"Expected on/off, got '{v}'"),
     };
 
-    const string ScriptsUsage = "Usage: scripts [list | get <script> | output <script> | add --name <name> (--code <code> | --code-file <file> | --path <file>) [options] | edit <script> [options] | delete <script> | approve <script> | run <script> | start <script> | stop <script>] [--widget <id>]. "
-        + "Options: --kind powershell|python|bash|program, --args \"...\", --description <text>, --start-in <folder>, --timeout <s>, --keeps-running [on|off], --auto-start [on|off], --restart [on|off]";
+    const string ScriptsUsage = "Usage: scripts [list | guide | get <script> | output <script> | history <script> | add --name <name> (--code <code> | --code-file <file> | --path <file>) [options] | edit <script> [options] | delete <script> | approve <script> | run <script> | start <script> | stop <script> | group <name> [--color <c>] [--rename <new>] [--position <n>] [--collapse on|off] [--delete] | order <script>... | settings [--title <t>] [--layout full|list|button] [--notify never|fail|always] [--check-every <s>] [--big-line on|off] [--output-lines <n>] [--switches \"a, b\"]] [--widget <id>]. "
+        + "Options: --kind powershell|python|bash|program, --args \"...\", --description <text>, --start-in <folder>, --timeout <s>, --keeps-running [on|off], --auto-start [on|off], --restart [on|off], "
+        + "--group <name> (\"\" = none), --color red|orange|yellow|green|blue|purple|none, --pin [on|off], --ask-first [on|off], --schedule \"every 15m\"|\"at 09:00 weekdays\"|start|off, --switch [on|off]";
 
-    /// <summary>umbractl scripts ...: the user's own scripts (Script Runner). Changing, running and stopping needs the user's switch in Settings.</summary>
+    /// <summary>"--flag" alone means on; "--flag off" switches it off. Null when the flag isn't there.</summary>
+    static bool? Toggle(string[] a, string flag)
+    {
+        var i = Array.IndexOf(a, flag);
+        if (i < 0) return null;
+        return i + 1 < a.Length && !a[i + 1].StartsWith("--", StringComparison.Ordinal) ? OnOff(a[i + 1]) : true;
+    }
+
+    /// <summary>The positional arguments after "scripts &lt;op&gt;" (flags and their values left out).</summary>
+    static List<string> Positionals(string[] a, int from)
+    {
+        var flagsWithValue = new HashSet<string> { "--widget", "--color", "--rename", "--position", "--collapse" };
+        var list = new List<string>();
+        for (var i = from; i < a.Length; i++)
+        {
+            if (flagsWithValue.Contains(a[i])) { i++; continue; }
+            if (a[i].StartsWith("--", StringComparison.Ordinal)) continue;
+            list.Add(a[i]);
+        }
+        return list;
+    }
+
+    static int Number(string? v, string flag) =>
+        int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : throw new ArgumentException($"{flag} must be a whole number");
+
+    /// <summary>umbractl scripts ...: the user's own scripts (Script Runner) and how the widget shows them. Changes need the user's switch in Settings.</summary>
     static JsonObject Scripts(string[] a)
     {
         var op = a.Length > 1 && !a[1].StartsWith("--", StringComparison.Ordinal) ? a[1] : "list";
         if (op == "start") op = "run";
+        if (op == "groups") op = "list";
         var o = new JsonObject { ["op"] = op };
         if (Flag(a, "--widget") is string w) o["id"] = w;
         switch (op)
         {
-            case "list": return o;
-            case "get" or "output" or "delete" or "approve" or "run" or "stop":
+            case "list" or "guide": return o;
+            case "get" or "output" or "history" or "delete" or "approve" or "run" or "stop":
                 o["scriptId"] = Arg(a, 2, "script id or name");
                 return o;
+            case "group":
+            {
+                var g = new JsonObject { ["name"] = Arg(a, 2, "group name") };
+                if (Flag(a, "--color") is string c) g["color"] = c;
+                if (Flag(a, "--rename") is string nn) g["newName"] = nn;
+                if (Flag(a, "--position") is string pos) g["position"] = Number(pos, "--position");
+                if (Flag(a, "--collapse") is string col) g["collapsed"] = OnOff(col);
+                if (Array.IndexOf(a, "--delete") >= 0) g["delete"] = true;
+                o["group"] = g;
+                return o;
+            }
+            case "order":
+            {
+                var ids = Positionals(a, 2);
+                if (ids.Count == 0) throw new ArgumentException("Missing scripts: scripts order <script> <script> ... (top first)");
+                o["order"] = new JsonArray(ids.Select(x => (JsonNode?)x).ToArray());
+                return o;
+            }
+            case "settings":
+            {
+                var set = new JsonObject();
+                if (Flag(a, "--title") is string t) set["title"] = t;
+                if (Flag(a, "--layout") is string l) set["layout"] = l;
+                if (Flag(a, "--notify") is string n) set["notify"] = n;
+                if (Flag(a, "--check-every") is string ce) set["checkSeconds"] = Number(ce, "--check-every");
+                if (Toggle(a, "--big-line") is { } bl) set["bigLine"] = bl;
+                if (Flag(a, "--output-lines") is string ol) set["outputLines"] = Number(ol, "--output-lines");
+                if (Flag(a, "--switches") is string sw) set["switches"] = sw;
+                if (set.Count == 0) throw new ArgumentException("Nothing to change. " + ScriptsUsage);
+                o["settings"] = set;
+                return o;
+            }
             case "add" or "edit":
             {
                 if (op == "edit") o["scriptId"] = Arg(a, 2, "script id or name");
@@ -303,13 +362,13 @@ static class CommandLine
                 if (Flag(a, "--description") is string d) s["description"] = d;
                 if (Flag(a, "--start-in") is string si) s["startIn"] = Path.GetFullPath(si);
                 if (Flag(a, "--timeout") is string t) s["timeoutSeconds"] = int.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out var secs) ? secs : throw new ArgumentException("--timeout must be a number of seconds");
-                foreach (var (flag, key) in new[] { ("--keeps-running", "keepsRunning"), ("--auto-start", "autoStart"), ("--restart", "restart") })
-                {
-                    var i = Array.IndexOf(a, flag);
-                    if (i < 0) continue;
-                    // "--keeps-running" alone means on; "--keeps-running off" switches it off.
-                    s[key] = i + 1 < a.Length && !a[i + 1].StartsWith("--", StringComparison.Ordinal) ? OnOff(a[i + 1]) : true;
-                }
+                foreach (var (flag, key) in new[] { ("--keeps-running", "keepsRunning"), ("--auto-start", "autoStart"), ("--restart", "restart"),
+                                                    ("--pin", "pinned"), ("--ask-first", "askFirst"), ("--switch", "switch") })
+                    if (Toggle(a, flag) is { } on) s[key] = on;
+                // How the widget shows it: group (created if new, "" = none), row colour, schedule.
+                if (Array.IndexOf(a, "--group") is var gi and >= 0) s["group"] = gi + 1 < a.Length ? a[gi + 1] : "";
+                if (Flag(a, "--color") is string c) s["color"] = c;
+                if (Flag(a, "--schedule") is string sc) s["schedule"] = sc;
                 if (op == "add" && s["title"] is null) throw new ArgumentException("Missing --name. " + ScriptsUsage);
                 if (s.Count == 0) throw new ArgumentException("Nothing to change. " + ScriptsUsage);
                 o["script"] = s;

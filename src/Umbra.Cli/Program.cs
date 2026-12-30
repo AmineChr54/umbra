@@ -61,6 +61,8 @@ try
     }
     // validate prints its report and fails when the widget has errors, so it works in scripts and CI.
     if (cmd == "validate-widget") { Console.WriteLine(reply["result"]?.ToJsonString(pretty)); return reply["result"]?["ok"]?.GetValue<bool>() == true ? 0 : 1; }
+    // The Script Runner guide is Markdown: print it as text, not as one JSON string.
+    if (cmd == "scripts" && cmdArgs?["op"]?.GetValue<string>() == "guide" && reply["result"]?["guide"] is JsonValue gv && gv.TryGetValue<string>(out var guide)) { Console.WriteLine(guide); return 0; }
     // A text result (diagnostics) is printed as it is so it can be piped to the clipboard or pasted.
     Console.WriteLine(reply["result"] is JsonValue { } v && v.TryGetValue<string>(out var text) ? text : reply["result"]?.ToJsonString(pretty) ?? "ok");
     return 0;
@@ -126,14 +128,24 @@ static void PrintHelp()
           data <id> --remove <key>|--clear
           settings [page]                open the Settings window
           approvals [id]                 local commands widgets declare and whether you approved them (read-only)
-          scripts [list]                 your own scripts (Script Runner): id, command line, approved, running
-          scripts get|output <script>    one script; what it printed so far
+          scripts [list]                 your own scripts (Script Runner): id, command line, approved, running, group,
+                                         colour, schedule, switch and its status check, last run; the widget's groups and settings
+          scripts guide                  how Script Runner works (switches, status checks, groups, schedules) and how to write
+                                         scripts for it: read this first
+          scripts get|output|history <script>   one script; what it printed so far; the runs the widget recorded
           scripts add --name <n> --kind powershell|python|bash|program (--code <c> | --code-file <f> | --path <f>)
                   [--args "..."] [--description <t>] [--start-in <dir>] [--timeout <s>] [--keeps-running] [--auto-start] [--restart]
-          scripts edit <script> [same options]   change only what you pass
+                  [--group <name>] [--color red|orange|yellow|green|blue|purple|none] [--pin] [--ask-first]
+                  [--schedule "every 15m"|"at 09:00 weekdays"|"at 18:00 mon,fri"|start|"every 1h and start"|off] [--switch]
+          scripts edit <script> [same options]   change only what you pass (--pin off, --switch off, --group "" ...)
           scripts delete|approve|run|start|stop <script>   run waits for a script that finishes and prints its result
-                                         all but list/get need "Let AI agents manage my scripts" on in Settings
-                                         (off by default); add/edit approve the exact command; [--widget <id>] picks the widget
+          scripts group <name> [--color <c>] [--rename <new>] [--position <n>] [--collapse on|off] [--delete]
+                                         add or change a group (delete keeps its scripts, in no group)
+          scripts order <script> <script> ...   these first, top to bottom
+          scripts settings [--title <t>] [--layout full|list|button] [--notify never|fail|always] [--check-every <s>]
+                  [--big-line on|off] [--output-lines <n>] [--switches "a, b"]   the widget copy's options
+                                         all but list/get/guide need "Let AI agents manage my scripts" on in Settings
+                                         (off by default); add/edit approve the exact command; [--widget <id>] picks the widget copy
           privacy [id]                  hosts, commands, saved data and blocked requests per widget (read-only)
           backup <file>                 save settings, layout, theme and widget data (no approvals)
           restore <file>                restore from a backup (validated; approvals are not restored)
