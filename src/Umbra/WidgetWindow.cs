@@ -707,7 +707,7 @@ sealed class WidgetWindow : Form, IWidgetView
         }
         if (Groups.GroupOf(s, Instance) is { } gid && s.Groups.TryGetValue(gid, out var g))
         {
-            var tabs = new ToolStripMenuItem($"Tab group: {g.Name.Replace("&", "&&")}");
+            var tabs = new ToolStripMenuItem($"Tab group: {g.Name.Replace("&", "&&")}") { Tag = MenuStyle.Tabs };
             if (g.Members.Count > 1)
             {
                 tabs.DropDownItems.Add("Next tab", null, (_, _) => Run(() => _app.StepTab(gid, 1)));
@@ -725,7 +725,7 @@ sealed class WidgetWindow : Form, IWidgetView
             menu.Items.Add(tabs);
             return;
         }
-        var add = new ToolStripMenuItem("Add to tab group");
+        var add = new ToolStripMenuItem("Add to tab group") { Tag = MenuStyle.Tabs };
         foreach (var (id, grp) in s.Groups)
         {
             var target = id;
@@ -736,32 +736,114 @@ sealed class WidgetWindow : Form, IWidgetView
         menu.Items.Add(add);
     }
 
+    /// <summary>The items of the right-click menu (the Linux menu has the same ones in the same order).</summary>
     ContextMenuStrip BuildMenu()
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add(new ToolStripLabel(InstanceId.Label(Manifest, Instance).Replace("&", "&&")) { Enabled = false });
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Refresh", null, (_, _) => RefreshData());
-        menu.Items.Add("Options...", null, (_, _) => _app.ShowWidgetOptions(Instance));
-        menu.Items.Add(new ToolStripMenuItem("Arrange widgets", null, (_, _) => _app.SetEditMode(!_app.EditMode)) { Checked = _app.EditMode });
-        menu.Items.Add(new ToolStripSeparator());
-        AddGroupItems(menu);
-        menu.Items.Add("Hide", null, (_, _) => _app.DisableWidget(Instance));
-        var copy = menu.Items.Add("Add another copy", null, (_, _) =>
+        void Run(string what, Action a)
         {
-            try { _app.AddInstance(Manifest); }
-            catch (InvalidOperationException ex) { Log.Write($"Add copy of {Manifest.Id} failed: {ex.Message}"); }
-        });
-        copy.Enabled = _app.Settings.Instances(Manifest.Id).Count < InstanceId.MaxInstances;
-        // The first copy can only be hidden here: uninstalling a widget stays in Settings, where nothing can be undone by accident.
-        if (InstanceId.IsExtra(Instance))
-            menu.Items.Add("Remove copy", null, (_, _) => _app.RemoveInstanceWithUndo(Instance));
-        if (_view.CoreWebView2.Settings.AreDevToolsEnabled)
-        {
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Inspect", null, (_, _) => _view.CoreWebView2.OpenDevToolsWindow());
+            try { a(); }
+            catch (Exception ex) { Log.Write($"[{Instance}] {what} failed: {ex.Message}"); }
         }
+        ToolStripMenuItem Item(string icon, string text, Action click, bool ticked = false)
+        {
+            var i = new ToolStripMenuItem(text, null, (_, _) => Run(text, click)) { Tag = icon, Checked = ticked };
+            menu.Items.Add(i);
+            return i;
+        }
+        ToolStripMenuItem Sub(string icon, string text)
+        {
+            var i = new ToolStripMenuItem(text) { Tag = icon };
+            menu.Items.Add(i);
+            return i;
+        }
+        void Step(ToolStripMenuItem parent, string text, bool ticked, Action click) =>
+            parent.DropDownItems.Add(new ToolStripMenuItem(text, null, (_, _) => Run(parent.Text!, click)) { Checked = ticked });
+
+        var ws = Ws;
+        var general = _app.Settings.General;
+        var head = MenuStyle.Header(InstanceId.Label(Manifest, Instance), Manifest.Version);
+        head.Font = _menuBold ??= new Font(menu.Font, FontStyle.Bold);
+        menu.Items.Add(head);
+        menu.Items.Add(new ToolStripSeparator());
+        Item(MenuStyle.Refresh, "Refresh", RefreshData);
+        Item(MenuStyle.Options, "Options...", () => _app.ShowWidgetOptions(Instance));
+        Item(MenuStyle.Arrange, "Arrange widgets", () => _app.SetEditMode(!_app.EditMode), _app.EditMode);
+        menu.Items.Add(new ToolStripSeparator());
+
+        var size = Sub(MenuStyle.Size, "Size");
+        foreach (var v in WidgetMenu.Sizes)
+            Step(size, WidgetMenu.Percent(v), WidgetMenu.IsSize(ws, v), () => Change(w => WidgetMenu.SetSize(_app.Settings, w, v)));
+        size.DropDownItems.Add(new ToolStripSeparator());
+        Step(size, $"Default ({WidgetMenu.Percent(general.DefaultScale)})", ws.UseDefaultScale, () => Change(w => WidgetMenu.SetSize(_app.Settings, w, null)));
+
+        var opacity = Sub(MenuStyle.Opacity, "Opacity");
+        opacity.Enabled = !general.ReduceTransparency; // then every widget is opaque
+        foreach (var v in WidgetMenu.Opacities)
+            Step(opacity, WidgetMenu.Percent(v), WidgetMenu.IsOpacity(ws, v), () => Change(w => w.Opacity = v));
+        opacity.DropDownItems.Add(new ToolStripSeparator());
+        Step(opacity, $"Default ({WidgetMenu.Percent(general.DefaultOpacity)})", ws.Opacity is null, () => Change(w => w.Opacity = null));
+
+        var monitors = Screens.All();
+        if (monitors.Count > 1)
+        {
+            var move = Sub(MenuStyle.Monitor, "Move to monitor");
+            var here = Placement.Find(monitors, Bounds)?.Name;
+            for (int n = 0; n < monitors.Count; n++)
+            {
+                var name = monitors[n].Name;
+                Step(move, WidgetMenu.MonitorLabel(n, monitors[n]), name == here, () => { MoveToMonitor(name); _app.SettingsChangedElsewhere(); });
+            }
+        }
+        Item(MenuStyle.ResetPosition, "Reset position", () => _app.ResetPosition(Instance));
+        if (Manifest.Permissions.Notifications)
+        {
+            var on = Prefs.EffectiveNotifications(ws, general);
+            Item(MenuStyle.Notifications, "Notifications", () => Change(w => w.Notifications = !on), on);
+        }
+        menu.Items.Add(new ToolStripSeparator());
+
+        AddGroupItems(menu);
+        var copy = Item(MenuStyle.AddCopy, "Add another copy", () => _app.AddInstance(Manifest));
+        copy.Enabled = _app.Settings.Instances(Manifest.Id).Count < InstanceId.MaxInstances;
+        Item(MenuStyle.Picture, "Copy as picture", CopyPicture);
+        Item(MenuStyle.Hide, "Hide", () => _app.DisableWidget(Instance));
+        // The first copy can only be hidden here: uninstalling a widget stays in Settings, where nothing can be undone by accident.
+        if (InstanceId.IsExtra(Instance)) Item(MenuStyle.Remove, "Remove copy", () => _app.RemoveInstanceWithUndo(Instance));
+        menu.Items.Add(new ToolStripSeparator());
+        Item(MenuStyle.Feedback, WidgetMenu.Feedback, () => _app.OpenReport(new ReportContext("widget", Manifest.Id) { Instance = Instance }));
+        if (_view.CoreWebView2.Settings.AreDevToolsEnabled)
+            Item(MenuStyle.Inspect, "Inspect", () => _view.CoreWebView2.OpenDevToolsWindow());
+        MenuStyle.Apply(menu, DeviceDpi);
         return menu;
+    }
+
+    static Font? _menuBold;
+
+    /// <summary>A setting picked in the menu: saved and applied like <c>umbractl configure</c>.</summary>
+    void Change(Action<WidgetSettings> set)
+    {
+        set(Ws);
+        _app.SaveSettings();
+        _app.SyncWindows();
+        PushSettings();
+        _app.SettingsChangedElsewhere();
+    }
+
+    /// <summary>Puts a picture of this widget (only its own web content) on the clipboard.</summary>
+    async void CopyPicture()
+    {
+        try
+        {
+            using var ms = new MemoryStream(await CaptureAsync());
+            using var image = Image.FromStream(ms);
+            Clipboard.SetImage(image);
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"[{Instance}] copy as picture failed: {ex.Message}");
+            _app.ShowTrayMessage($"Couldn't copy a picture of {Manifest.Name}.", ToolTipIcon.Error);
+        }
     }
 
     // ---------- JS bridge ----------

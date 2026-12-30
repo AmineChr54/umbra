@@ -18,7 +18,7 @@ Each widget runs in a sandbox. It can load only Umbra's own virtual hosts and th
 
 ## Does Umbra collect data?
 
-No account and no tracking. Settings, widget data and logs stay in `%APPDATA%\Umbra` on your PC. The only network traffic Umbra itself makes is an hourly check (while it runs) for a new release on GitHub and for widget updates in the catalog, the catalog's install counts when you open **Browse**, one anonymous +1 for a catalog widget when you install it (just the widget's id; turn it off in **Data & privacy**), a problem report only when you write one and press Send in **Report a problem** (your text, the Umbra version, the OS and, if it was about a widget, its id and version; no name, email or id), and the requests widgets make to hosts they declare. **Settings → Data & privacy** shows what each widget can reach and store.
+No account and no tracking. Settings, widget data and logs stay in `%APPDATA%\Umbra` on your PC. The only network traffic Umbra itself makes is an hourly check (while it runs) for a new release on GitHub and for widget updates in the catalog, the catalog's install counts when you open **Browse**, one anonymous +1 for a catalog widget when you install it (just the widget's id; turn it off in **Data & privacy**), a problem report only when you write one and press Send in **Report a problem** (your text, the Umbra version, the OS, if it was about a widget its id and version, technical details you can read and switch off, and a picture only if you add one; no name, email or id), and the requests widgets make to hosts they declare. **Settings → Data & privacy** shows what each widget can reach and store.
 
 ## Why are the windows opaque black, not transparent?
 
@@ -54,4 +54,4 @@ Yes. Run `claude mcp add umbra -- umbractl mcp` (or point any MCP client at `umb
 
 ## I found a bug. What do I do?
 
-Open **Settings → About → Report a problem**, write what happened and press **Send**: it reaches the developer anonymously, no account needed. If you'd rather open a GitHub issue, the box has a link to one, and `umbractl diagnostics` prints a block you can paste into it. For security problems, read [SECURITY.md](https://github.com/AmineChr54/umbra/blob/main/SECURITY.md) instead.
+Right-click the widget and pick **Send feedback or report a bug**, or open **Settings → About → Report a problem**. Write what happened, add a picture if it helps, and press **Send**: it reaches the developer anonymously, no account needed. If you'd rather open a GitHub issue, the box has a link to one, and `umbractl diagnostics` prints a block you can paste into it. For security problems, read [SECURITY.md](https://github.com/AmineChr54/umbra/blob/main/SECURITY.md) instead.

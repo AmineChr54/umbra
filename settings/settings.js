@@ -30,6 +30,13 @@ const ICONS = {
   chevron: '<path d="m6 9 6 6 6-6"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   send: '<path d="M20.5 3.5 10 14M20.5 3.5 14 20.5l-4-6.5-6.5-4z"/>',
+  chart: '<path d="M4 4v16h16"/><path d="m7.5 14.5 3.5-4 3 2.5 5-6"/>',
+  monitor: '<rect x="3.5" y="5" width="17" height="11" rx="2"/><path d="M9 20h6M12 16v4"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  bulb: '<path d="M9 17.5h6M10 20.5h4"/><path d="M8.8 14.5a5.8 5.8 0 1 1 6.4 0c-.5.4-.7.9-.7 1.5h-5c0-.6-.2-1.1-.7-1.5z"/>',
+  chat: '<path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 16h-7l-4.5 4V16H5a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 5 5z"/>',
+  image: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.5"/><path d="m4.5 17 5-4.5 3.5 3 2.5-2 4.5 3.5"/>',
+  camera: '<path d="M4 8.5h3.5L9 6h6l1.5 2.5H20V18H4z"/><circle cx="12" cy="13" r="3"/>',
   copy: '<rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1"/>',
 };
 function icons(root = document) {
@@ -259,9 +266,11 @@ arrowNav($("#interval"), true);
 // The page asks the host to open the box (reportOpen); the host answers openReport with the cleaned context and the
 // "Also sent" line, so the tray, the crash page and this page all open it the same way. Sending is the host's job too:
 // the page never talks to the network.
+let reportCanShoot = false; // the widget is open, so the host can take its picture
+let reportPic = null; // data:image/jpeg of the picture that will be sent
 let reportCtx = null, reportBusy = false, reportFocusBack = null, reportTimer = 0;
 function openReport(ctx) { post({ type: "reportOpen", ...ctx }); }
-function showReport(ctx, summary) {
+function showReport(ctx, summary, m = {}) {
   const box = $("#report");
   const again = !box.hidden;
   reportCtx = ctx || { where: "about" };
@@ -273,7 +282,17 @@ function showReport(ctx, summary) {
   const err = $("#reportError");
   err.hidden = !reportCtx.error;
   err.textContent = reportCtx.error || "";
-  if (!again) $("#reportText").value = "";
+  // The box may be reused for another widget while it is open: the text stays, the picture and details are the new context's.
+  if (!again) { $("#reportText").value = ""; setReportKind(null); }
+  reportCanShoot = !!m.canPicture;
+  setReportPic(null);
+  $("#reportTitle").textContent = m.widgetName ? `Feedback on ${m.widgetName}` : "Report a problem";
+  $("#reportDoneNote").textContent = "Every report gets read.";
+  $("#reportShot").disabled = false;
+  $("#reportTech").hidden = !m.details;
+  $("#reportTechText").textContent = m.details || "";
+  $("#reportTechOn").checked = true;
+  showReportTech(false);
   setReportBusy(false);
   reportCount();
   box.hidden = false;
@@ -286,6 +305,109 @@ function closeReport() {
   reportBusy = false;
   if (reportFocusBack && document.contains(reportFocusBack)) reportFocusBack.focus();
 }
+const KIND_HINTS = {
+  broken: "What did you do, what happened, and what did you expect instead?",
+  data: "Which value is wrong, and what should it be?",
+  display: "What looks wrong? A picture helps a lot here.",
+  slow: "What is slow, and since when?",
+  idea: "What would you like it to do?",
+  other: "What would you like to say?",
+};
+let reportKind = null;
+function setReportKind(kind) {
+  reportKind = kind;
+  const all = $$("#reportKinds button");
+  all.forEach((b, i) => {
+    const on = b.dataset.kind === kind;
+    b.setAttribute("aria-checked", String(on));
+    b.tabIndex = on || (!kind && i === 0) ? 0 : -1;
+  });
+  $("#reportText").placeholder = KIND_HINTS[kind] || "What happened, and what did you expect instead?";
+}
+$("#reportKinds").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b || reportBusy) return;
+  setReportKind(b.dataset.kind === reportKind ? null : b.dataset.kind); // a second click takes it back
+  if (e.detail) $("#reportText").focus(); // a mouse click goes on to the text; arrow keys stay on the types
+});
+arrowNav($("#reportKinds"), true);
+
+function showReportTech(on) {
+  $("#reportTechText").hidden = !on;
+  $("#reportTechShow").textContent = on ? "Hide" : "Show";
+  $("#reportTechShow").setAttribute("aria-expanded", String(on));
+}
+$("#reportTechShow").addEventListener("click", () => showReportTech($("#reportTechText").hidden));
+
+// ----- the picture: pasted, dropped, picked or taken of the widget. Re-drawn to a small JPEG here, which also drops the
+// file's name and metadata; the thumbnail is exactly what is sent.
+const PIC_MAX = 90000, PIC_SIDE = 1400; // PIC_MAX bytes like ProblemReport.MaxPicture
+function setReportPic(url, note = "") {
+  reportPic = url;
+  const t = $("#reportThumb");
+  $("#reportThumbBtn").hidden = !url;
+  enlargeReportPic(false);
+  if (url) t.src = url; else t.removeAttribute("src");
+  $(".report-pic-ico").hidden = !!url;
+  $("#reportPicTitle").textContent = url ? "Picture added" : "Add a picture";
+  $("#reportPicSub").textContent = note || (url ? "Click it to check that it shows nothing private." : "Paste (Ctrl+V), drop a file here, or browse.");
+  $("#reportUnpic").hidden = !url;
+  $("#reportBrowse").hidden = !!url;
+  $("#reportShot").hidden = !!url || !reportCanShoot;
+}
+function enlargeReportPic(on) {
+  $("#reportPic").classList.toggle("big", on);
+  $("#reportThumbBtn").setAttribute("aria-expanded", String(on));
+}
+$("#reportThumbBtn").addEventListener("click", () => enlargeReportPic(!$("#reportPic").classList.contains("big")));
+async function addReportPic(blob) {
+  if (reportBusy || !blob) return;
+  if (!/^image\/(png|jpeg|webp|bmp|gif)$/.test(blob.type) || blob.size > 30e6) return setReportPic(reportPic, "Only pictures up to 30 MB can be added.");
+  const ctx = reportCtx;
+  try {
+    const bmp = await createImageBitmap(blob);
+    let side = Math.min(PIC_SIDE, Math.max(bmp.width, bmp.height)), url = null;
+    for (; !url && side > 200; side *= 0.8) {
+      const k = side / Math.max(bmp.width, bmp.height), c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(bmp.width * k));
+      c.height = Math.max(1, Math.round(bmp.height * k));
+      const g = c.getContext("2d");
+      g.fillStyle = "#000";
+      g.fillRect(0, 0, c.width, c.height);
+      g.imageSmoothingQuality = "high";
+      g.drawImage(bmp, 0, 0, c.width, c.height);
+      for (const q of [0.9, 0.75, 0.6]) {
+        const u = c.toDataURL("image/jpeg", q);
+        if ((u.length - u.indexOf(",") - 1) * 0.75 <= PIC_MAX) { url = u; break; }
+      }
+    }
+    bmp.close();
+    if (reportCtx !== ctx || reportBusy || $("#report").hidden) return; // closed, sent or reused meanwhile
+    if (url) setReportPic(url); else setReportPic(null, "That picture is too large. Try a smaller part of it.");
+  } catch { if (reportCtx === ctx) setReportPic(reportPic, "That file couldn't be read as a picture."); }
+}
+function reportShot(png) {
+  $("#reportShot").disabled = false;
+  if ($("#report").hidden) return;
+  if (!png) return setReportPic(reportPic, "Couldn't take a picture of the widget.");
+  addReportPic(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], { type: "image/png" }));
+}
+$("#reportShot").addEventListener("click", () => { $("#reportShot").disabled = true; post({ type: "reportPicture" }); });
+$("#reportBrowse").addEventListener("click", () => $("#reportFile").click());
+$("#reportFile").addEventListener("change", (e) => { addReportPic(e.target.files[0]); e.target.value = ""; });
+$("#reportUnpic").addEventListener("click", () => { if (!reportBusy) { setReportPic(null); $("#reportBrowse").focus(); } });
+$("#report").addEventListener("paste", (e) => {
+  const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith("image/"));
+  if (f) { e.preventDefault(); addReportPic(f); }
+});
+for (const type of ["dragenter", "dragover", "dragleave", "drop"])
+  $("#report").addEventListener(type, (e) => {
+    if (!e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault(); // a dropped file never opens in this window
+    $("#reportPic").classList.toggle("over", type === "dragenter" || type === "dragover");
+    if (type === "drop") addReportPic(e.dataTransfer.files[0]);
+  });
+
 function setReportBusy(on) {
   reportBusy = on;
   const b = $("#reportSend");
@@ -314,7 +436,8 @@ $("#reportForm").addEventListener("submit", (e) => {
     return;
   }
   setReportBusy(true);
-  post({ type: "sendReport", text: $("#reportText").value, ...reportCtx });
+  post({ type: "sendReport", text: $("#reportText").value, ...reportCtx, kind: reportKind,
+    details: $("#reportTechOn").checked ? $("#reportTechText").textContent : null, picture: reportPic });
 });
 $("#reportCancel").addEventListener("click", closeReport);
 $("#reportClose").addEventListener("click", closeReport);
@@ -325,7 +448,7 @@ document.addEventListener("keydown", (e) => {
   if ($("#report").hidden) return;
   if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (!reportBusy) closeReport(); return; }
   if (e.key === "Tab") {
-    const f = $$("#reportForm button:not([disabled]), #reportForm textarea", $("#report")).filter((x) => x.offsetParent);
+    const f = $$("#reportForm :is(button:not([disabled]), textarea, input, pre)", $("#report")).filter((x) => x.offsetParent && x.tabIndex >= 0);
     if (!f.length) return;
     const i = f.indexOf(document.activeElement);
     const next = e.shiftKey ? (i <= 0 ? f.at(-1) : f[i - 1]) : (i === -1 || i === f.length - 1 ? f[0] : f[i + 1]);
@@ -340,8 +463,10 @@ function reportResult(m) {
     return;
   }
   reportBusy = false;
+  if (m.note) $("#reportDoneNote").textContent = m.note;
+  $("#reportForm").scrollTop = 0;
   $("#reportDone").hidden = false;
-  reportTimer = setTimeout(closeReport, 1900);
+  reportTimer = setTimeout(closeReport, m.note ? 4500 : 1900);
 }
 
 // ---------- Updates (About) ----------
@@ -1977,7 +2102,10 @@ bridge && bridge.listen((m) => {
       toast(m.error, true);
       break;
     case "openReport":
-      showReport(m.ctx, m.summary);
+      showReport(m.ctx, m.summary, m);
+      break;
+    case "reportPicture":
+      reportShot(m.png);
       break;
     case "reportResult":
       reportResult(m);

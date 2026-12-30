@@ -7,8 +7,11 @@ namespace Umbra;
 /// <summary>Where the report box was opened from, and (for a widget or an error) what it was about.</summary>
 public sealed record ReportContext(string Where, string? Widget = null, string? WidgetVersion = null, string? Error = null)
 {
-    /// <summary>Entry points the relay accepts: Settings > About, the tray, an error message, the "stopped working" page.</summary>
-    public static readonly IReadOnlySet<string> Places = new HashSet<string>(StringComparer.Ordinal) { "about", "tray", "error", "crash" };
+    /// <summary>The widget copy the box was opened from ("clock#2"). Set by the host only and never sent as its own field.</summary>
+    public string? Instance { get; init; }
+
+    /// <summary>Entry points the relay accepts: Settings > About, the tray, an error message, the "stopped working" page, a widget's menu.</summary>
+    public static readonly IReadOnlySet<string> Places = new HashSet<string>(StringComparer.Ordinal) { "about", "tray", "error", "crash", "widget" };
 
     /// <summary>A context from a Settings page message (<c>where</c>, <c>widget</c>, <c>error</c>).</summary>
     public static ReportContext FromMessage(JsonNode? msg)
@@ -26,17 +29,32 @@ public sealed record ReportContext(string Where, string? Widget = null, string? 
     }
 }
 
+/// <summary>What the user added to the text: the type, the technical details (<see cref="ReportDetails"/>) and a picture (base64 JPEG).</summary>
+public sealed record ReportExtras(string? Kind = null, string? Details = null, string? Picture = null)
+{
+    public static readonly ReportExtras None = new();
+}
+
 /// <summary>
 /// Settings > Report a problem: what the user typed, sent anonymously to the relay (<c>POST {relay}/stats/report</c>,
 /// tools/umbra-relay/reports.js) and read by the maintainer on the private stats page. Besides the text it carries only
 /// the Umbra version, the OS ("Windows 11 (26200)", "Linux, KDE, wayland"), where the box was opened and, when it was about
-/// a widget, that widget's id and version, plus the error text the user saw (user folders and names scrubbed). No user,
-/// machine or install id, no log, no settings. Sent only when the user presses Send; no control command, umbractl or MCP
+/// a widget, that widget's id and version, plus the error text the user saw (user folders and names scrubbed), the type
+/// they picked, the technical details unless they switched them off (shown in full first) and a picture only if they added
+/// one. No user, machine or install id, no option values, no widget data. Sent only when the user presses Send; no control command, umbractl or MCP
 /// tool can send one. Independent of <see cref="GeneralSettings.CountInstalls"/>, because the user asks for it each time.
 /// </summary>
 public static class ProblemReport
 {
-    public const int MinText = 10, MaxText = 2000, MaxError = 300;
+    public const int MinText = 10, MaxText = 2000, MaxError = 300, MaxDetails = 4000;
+    /// <summary>JPEG bytes; as base64 it stays under the 128 KiB a relay value may have.</summary>
+    public const int MaxPicture = 90_000;
+
+    /// <summary>The types the box offers (ids on the wire; reports.js KIND) and their names.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Kinds = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["broken"] = "Not working", ["data"] = "Wrong data", ["display"] = "Looks wrong", ["slow"] = "Slow", ["idea"] = "Idea", ["other"] = "Other",
+    };
 
     /// <summary>At most one report per <see cref="Gap"/> and <see cref="PerDay"/> a day from this process (the relay caps all senders).</summary>
     public static readonly TimeSpan Gap = TimeSpan.FromSeconds(30);
@@ -61,6 +79,18 @@ public static class ProblemReport
         if (n < MinText) return $"Please write a little more (at least {MinText} characters).";
         if (n > MaxText) return $"That's a bit long: please keep it under {MaxText} characters.";
         return null;
+    }
+
+    /// <summary>The picture as base64 when it is a JPEG of allowed size (a data: prefix is dropped), else null.</summary>
+    public static string? CleanPicture(string? s)
+    {
+        const string prefix = "data:image/jpeg;base64,";
+        if (string.IsNullOrEmpty(s)) return null;
+        if (s.StartsWith(prefix, StringComparison.Ordinal)) s = s[prefix.Length..];
+        if (s.Length > (MaxPicture + 2) / 3 * 4) return null;
+        var bytes = new byte[s.Length];
+        return Convert.TryFromBase64String(s, bytes, out var n) && n is > 3 and <= MaxPicture
+               && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF ? Convert.ToBase64String(bytes, 0, n) : null;
     }
 
     /// <summary>"1.2.3" style versions only (what the relay accepts), else null.</summary>
@@ -126,7 +156,7 @@ public static class ProblemReport
     }
 
     /// <summary>The host's <c>openReport</c> message for the Settings page: the resolved context and the "Also sent" line.</summary>
-    public static JsonObject OpenMessage(ReportContext ctx, IEnumerable<WidgetManifest> manifests, string? os = null)
+    public static JsonObject OpenMessage(ReportContext ctx, IEnumerable<WidgetManifest> manifests, string? details = null, bool canPicture = false, string? os = null)
     {
         var (c, name) = Resolve(ctx, manifests);
         return new JsonObject
@@ -134,6 +164,9 @@ public static class ProblemReport
             ["type"] = "openReport",
             ["ctx"] = new JsonObject { ["where"] = c.Where, ["widget"] = c.Widget, ["error"] = c.Error },
             ["summary"] = Summary(c, AppInfo.Version, os ?? CurrentOs(), name),
+            ["widgetName"] = name,
+            ["details"] = ReportDetails.Clean(details),
+            ["canPicture"] = canPicture, // the widget is open, so the host can take a picture of it when asked
         };
     }
 
@@ -141,13 +174,16 @@ public static class ProblemReport
     public static async Task<JsonObject> SendMessageAsync(JsonNode? msg, IEnumerable<WidgetManifest> manifests)
     {
         var (ctx, _) = Resolve(ReportContext.FromMessage(msg), manifests);
-        var text = msg?["text"] is JsonValue v && v.TryGetValue<string>(out var t) ? t : "";
-        var error = await SendAsync(text, ctx);
-        return new JsonObject { ["type"] = "reportResult", ["ok"] = error is null, ["error"] = error };
+        string? S(string key) => msg?[key] is JsonValue v && v.TryGetValue<string>(out var t) ? t : null;
+        var picture = CleanPicture(S("picture"));
+        if (picture is null && !string.IsNullOrEmpty(S("picture")))
+            return new JsonObject { ["type"] = "reportResult", ["ok"] = false, ["error"] = "That picture can't be sent. Remove it or try another one." };
+        var (error, note) = await SendAsync(S("text") ?? "", ctx, new ReportExtras(S("kind"), S("details"), picture));
+        return new JsonObject { ["type"] = "reportResult", ["ok"] = error is null, ["error"] = error, ["note"] = note };
     }
 
     /// <summary>The JSON body the relay stores, field for field (reports.js <c>parseReport</c>).</summary>
-    public static JsonObject Payload(string text, ReportContext ctx, string version, string os, Func<string, string>? scrub = null)
+    public static JsonObject Payload(string text, ReportContext ctx, string version, string os, Func<string, string>? scrub = null, ReportExtras? extras = null)
     {
         scrub ??= s => Scrub(s, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.UserName, Environment.MachineName);
         var o = new JsonObject { ["text"] = text.Trim(), ["version"] = version, ["os"] = os, ["where"] = ctx.Where };
@@ -157,6 +193,9 @@ public static class ProblemReport
             if (ctx.WidgetVersion is { } v) o["widgetVersion"] = v;
         }
         if (ctx.Error is { } e && Shorten(scrub(e), MaxError) is { } clean) o["error"] = clean;
+        if (extras?.Kind is { } k && Kinds.ContainsKey(k)) o["kind"] = k;
+        if (ReportDetails.Clean(extras?.Details) is { } d) o["details"] = d; // sent as shown: ReportDetails already removed paths and names
+        if (extras?.Picture is { } p) o["picture"] = p;
         return o;
     }
 
@@ -179,36 +218,62 @@ public static class ProblemReport
     /// <summary>Forgets the rate limit (tests).</summary>
     internal static void ResetLimit() { lock (Gate) Sent.Clear(); }
 
-    /// <summary>Sends a report. Null when the relay stored it, else a message for the user. Never throws.</summary>
-    public static async Task<string?> SendAsync(string text, ReportContext ctx, string? os = null)
+    /// <summary>What a relay from before types, details and pictures answers when it refuses one of them.</summary>
+    static readonly HashSet<string> OldRelay = new(StringComparer.Ordinal) { "bad where", "too long" };
+
+    /// <summary>The same report for such a relay: no extras, a place it knows, and the type in front of the text when it fits.</summary>
+    static JsonObject OldPayload(string text, ReportContext ctx, string os, ReportExtras extras)
     {
-        if (Validate(text) is { } invalid) return invalid;
+        if (extras.Kind is { } k && Kinds.TryGetValue(k, out var name) && Validate($"[{name}] {text.Trim()}") is null) text = $"[{name}] {text.Trim()}";
+        return Payload(text, ctx.Where == "widget" ? ctx with { Where = "about" } : ctx, AppInfo.Version, os);
+    }
+
+    /// <summary>Sends a report without extras. Null when the relay stored it, else a message for the user. Never throws.</summary>
+    public static async Task<string?> SendAsync(string text, ReportContext ctx, string? os = null) =>
+        (await SendAsync(text, ctx, ReportExtras.None, os)).Error;
+
+    /// <summary>Sends a report. Error is null when the relay stored it; Note then says what it didn't take. Never throws.</summary>
+    public static async Task<(string? Error, string? Note)> SendAsync(string text, ReportContext ctx, ReportExtras extras, string? os = null)
+    {
+        if (Validate(text) is { } invalid) return (invalid, null);
         var now = Now();
-        if (Take(now) is { } limited) return limited;
-        var body = Payload(text, ctx, AppInfo.Version, os ?? CurrentOs()).ToJsonString();
+        if (Take(now) is { } limited) return (limited, null);
+        os ??= CurrentOs();
         try
         {
-            string answer;
-            if (Send is { } s) answer = await s(Url, body);
-            else
+            var node = await PostAsync(Payload(text, ctx, AppInfo.Version, os, extras: extras));
+            string? note = null;
+            if (node?["ok"] is null && Error(node) is { } refused && OldRelay.Contains(refused))
             {
-                using var content = new StringContent(body, Encoding.UTF8, "application/json");
-                using var res = await Http.PostAsync(Url, content);
-                answer = await res.Content.ReadAsStringAsync();
+                node = await PostAsync(OldPayload(text, ctx, os, extras));
+                if (extras.Picture is not null || ReportDetails.Clean(extras.Details) is not null)
+                    note = "Your text arrived, but the server couldn't take the picture or technical details.";
             }
-            var node = JsonNode.Parse(answer);
-            if (node?["ok"]?.GetValue<bool>() == true) { Log.Write("Problem report sent"); return null; }
-            var err = node?["error"]?.GetValue<string>() ?? "unknown answer";
+            else if (extras.Picture is not null && node?["picture"]?.GetValue<bool>() != true)
+                note = "Your text arrived, but the server couldn't take the picture today.";
+            if (node?["ok"]?.GetValue<bool>() == true) { Log.Write("Problem report sent"); return (null, note); }
+            var err = Error(node) ?? "unknown answer";
             Log.Write($"Problem report refused: {err}");
             Release(now);
-            return $"The report wasn't accepted ({err}).";
+            return ($"The report wasn't accepted ({err}).", null);
         }
         catch (Exception ex)
         {
             Log.Write($"Problem report not sent ({ex.GetType().Name})");
             Release(now);
-            return "Couldn't reach the server. Check your connection and try again.";
+            return ("Couldn't reach the server. Check your connection and try again.", null);
         }
+    }
+
+    static string? Error(JsonNode? answer) => answer?["error"]?.GetValue<string>();
+
+    static async Task<JsonNode?> PostAsync(JsonObject payload)
+    {
+        var body = payload.ToJsonString();
+        if (Send is { } s) return JsonNode.Parse(await s(Url, body));
+        using var content = new StringContent(body, Encoding.UTF8, "application/json");
+        using var res = await Http.PostAsync(Url, content);
+        return JsonNode.Parse(await res.Content.ReadAsStringAsync());
     }
 
     /// <summary>Counts Unicode code points, the way the relay's <c>[...text].length</c> does.</summary>

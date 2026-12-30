@@ -419,6 +419,10 @@ sealed class SettingsWindow : Form, ISettingsView
                 OpenReport(ReportContext.FromMessage(msg));
                 break;
 
+            case "reportPicture":
+                await SendReportPictureAsync();
+                break;
+
             case "sendReport":
                 Post(await ProblemReport.SendMessageAsync(msg, _app.Manifests));
                 break;
@@ -906,13 +910,34 @@ sealed class SettingsWindow : Form, ISettingsView
         await _view.CoreWebView2.ExecuteScriptAsync($"show('{page}')");
     }
 
-    /// <summary>Opens the "Report a problem" box over the current page (tray, crash page, About, error toasts).</summary>
+    /// <summary>The widget copy the open report box is about; the only one <c>reportPicture</c> can take a picture of.</summary>
+    string? _reportInstance;
+
+    /// <summary>The user pressed "Use a picture of this widget" in the box: only that widget's web content, shown to them before sending.</summary>
+    async Task SendReportPictureAsync()
+    {
+        string? png = null;
+        try
+        {
+            if (_reportInstance is { } inst && _app.Window(inst) is { } w) png = Convert.ToBase64String(await w.CaptureAsync());
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Write($"Picture for the report box failed: {ex.Message}"); }
+        Post(new JsonObject { ["type"] = "reportPicture", ["png"] = png });
+    }
+
+    /// <summary>Opens the "Report a problem" box over the current page (tray, crash page, About, error toasts, a widget's menu).</summary>
     public async void OpenReport(ReportContext ctx)
     {
         try
         {
             await _loaded.Task.WaitAsync(TimeSpan.FromSeconds(20));
-            Post(ProblemReport.OpenMessage(ctx, _app.Manifests));
+            var instance = ctx.Instance ?? ctx.Widget;
+            _reportInstance = instance;
+            var details = "";
+            try { details = Diagnostics.ForReport(_app, ctx); }
+            catch (Exception ex) { Log.Write($"Technical details for the report box failed: {ex.Message}"); }
+            Post(ProblemReport.OpenMessage(ctx, _app.Manifests, details, instance is not null && _app.Window(instance) is not null));
+            Log.Write($"Report box opened ({ctx.Where})");
         }
         catch (Exception ex) { Log.Write($"Could not open the report box: {ex.Message}"); }
     }

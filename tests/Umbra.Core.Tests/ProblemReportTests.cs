@@ -134,4 +134,80 @@ public class ProblemReportTests
         Assert.DoesNotContain(Protocol.Commands, c => c.Cmd.Contains("report", StringComparison.OrdinalIgnoreCase)
             || c.Cmd.Contains("feedback", StringComparison.OrdinalIgnoreCase));
     }
+
+    static readonly string Jpeg = Convert.ToBase64String([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]);
+
+    [Fact]
+    public void Extras_are_sent_only_when_present_and_known()
+    {
+        var o = ProblemReport.Payload("Something odd happened", new("widget", "clock", "1.2.0"), "1.9.0", "Linux", s => s, new("idea", "Engine: x", Jpeg));
+        Assert.Equal(["text", "version", "os", "where", "widget", "widgetVersion", "kind", "details", "picture"], o.Select(p => p.Key));
+        var none = ProblemReport.Payload("Something odd happened", About, "1.9.0", "Linux", s => s, new("rant", "  ", null));
+        Assert.Equal(["text", "version", "os", "where"], none.Select(p => p.Key));
+    }
+
+    [Fact]
+    public void Only_small_jpegs_pass_as_a_picture()
+    {
+        Assert.Equal(Jpeg, ProblemReport.CleanPicture("data:image/jpeg;base64," + Jpeg));
+        Assert.Null(ProblemReport.CleanPicture(null));
+        Assert.Null(ProblemReport.CleanPicture("data:image/png;base64,iVBORw0KGgo="));
+        Assert.Null(ProblemReport.CleanPicture("/9j/not base64!"));
+        byte[] Of(int n) { var b = new byte[n]; b[0] = 0xFF; b[1] = 0xD8; b[2] = 0xFF; return b; }
+        Assert.NotNull(ProblemReport.CleanPicture(Convert.ToBase64String(Of(ProblemReport.MaxPicture))));
+        Assert.Null(ProblemReport.CleanPicture(Convert.ToBase64String(Of(ProblemReport.MaxPicture + 1))));
+    }
+
+    static async Task<(List<JsonNode> Sent, string? Error, string? Note)> SendWith(ReportContext ctx, ReportExtras extras, params string[] answers)
+    {
+        var sent = new List<JsonNode>();
+        ProblemReport.ResetLimit();
+        ProblemReport.Send = (_, body) => { sent.Add(JsonNode.Parse(body)!); return Task.FromResult(answers[sent.Count - 1]); };
+        try
+        {
+            var (error, note) = await ProblemReport.SendAsync("The clock is upside down", ctx, extras, "Linux");
+            return (sent, error, note);
+        }
+        finally { ProblemReport.Send = null; ProblemReport.ResetLimit(); }
+    }
+
+    [Theory]
+    [InlineData("bad where")]
+    [InlineData("too long")]
+    public async Task An_older_relay_still_gets_the_text(string refusal)
+    {
+        var (sent, error, note) = await SendWith(new("widget", "clock", "1.2.0"), new("display", "Engine: x", Jpeg), $$"""{"error":"{{refusal}}"}""", """{"ok":true}""");
+        Assert.Null(error);
+        Assert.NotNull(note);
+        Assert.Equal(2, sent.Count);
+        Assert.Equal(["text", "version", "os", "where", "widget", "widgetVersion"], sent[1].AsObject().Select(p => p.Key));
+        Assert.Equal("about", sent[1]["where"]!.GetValue<string>());
+        Assert.Equal("[Looks wrong] The clock is upside down", sent[1]["text"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task The_user_is_told_when_the_picture_was_not_kept_and_other_errors_are_not_retried()
+    {
+        var ctx = new ReportContext("widget", "clock");
+        Assert.NotNull((await SendWith(ctx, new(Picture: Jpeg), """{"ok":true,"picture":false}""")).Note);
+        var fine = await SendWith(ctx, new(Picture: Jpeg), """{"ok":true,"picture":true}""");
+        Assert.Equal((null, null), (fine.Error, fine.Note));
+        var busy = await SendWith(ctx, new(Picture: Jpeg), """{"error":"busy, try again tomorrow"}""");
+        Assert.Single(busy.Sent);
+        Assert.NotNull(busy.Error);
+    }
+
+    [Fact]
+    public async Task A_picture_the_host_cant_check_stops_the_send()
+    {
+        var sent = 0;
+        ProblemReport.Send = (_, _) => { sent++; return Task.FromResult("{}"); };
+        try
+        {
+            var r = await ProblemReport.SendMessageAsync(JsonNode.Parse("""{"text":"The clock is upside down","picture":"data:image/svg+xml;base64,PHN2Zz4="}"""), []);
+            Assert.False(r["ok"]!.GetValue<bool>());
+            Assert.Equal(0, sent);
+        }
+        finally { ProblemReport.Send = null; }
+    }
 }
