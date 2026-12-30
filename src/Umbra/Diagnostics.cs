@@ -94,6 +94,20 @@ static class Diagnostics
         catch { return Environment.OSVersion.VersionString; }
     }
 
+    /// <summary>The technical details for the "Report a problem" box (<see cref="ReportDetails"/>). Run on the UI thread.</summary>
+    public static string ForReport(App app, ReportContext ctx)
+    {
+        ReportWidget? widget = null;
+        if (ctx.Widget is { } id && app.Resolve(ctx.Instance ?? id) is { } r)
+        {
+            Size? size = app.Window(r.Instance) is { } w ? new Size(w.Width, w.Height) : null;
+            widget = new ReportWidget(r.Manifest, r.Instance, app.Settings.For(r.Manifest, r.Instance), size, CrashRecovery.IsStopped(r.Manifest.Id));
+        }
+        var host = new ReportHost(app.Settings.General, $"WebView2 {WebView2Version()}", DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime,
+            app.SafeMode, Monitors().Select(m => new ReportMonitor(m.Width, m.Height, (int)Math.Round(m.Dpi * 100.0 / 96))).ToList());
+        return ReportDetails.Build(host, widget, Log.Tail(2000), Names());
+    }
+
     static string WebView2Version()
     {
         try { return CoreWebView2Environment.GetAvailableBrowserVersionString() is { Length: > 0 } v ? v : "not installed"; }

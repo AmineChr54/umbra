@@ -117,7 +117,7 @@ sealed partial class WidgetWindow
         TakeKeyboardBackFromMenu();
     }
 
-    /// <summary>Builds the items: name, Refresh, Options..., Arrange widgets, tab group, Hide, Add another copy, Remove copy, Inspect.</summary>
+    /// <summary>Builds the items: name, Refresh, Options..., Arrange widgets, look (<see cref="LookItems"/>), tab group, copies, picture, Hide, feedback, Inspect.</summary>
     (Gio.Menu Model, Gio.SimpleActionGroup Actions) BuildMenu()
     {
         var actions = Gio.SimpleActionGroup.New();
@@ -148,14 +148,21 @@ sealed partial class WidgetWindow
         main.Append("Arrange widgets", Act(() => _app.SetEditMode(!_app.EditMode), check: _app.EditMode));
         root.AppendSection(null, main);
 
+        root.AppendSection(null, LookItems(Act));
+
         var rest = Gio.Menu.New();
         AddGroupItems(rest, Act);
-        rest.Append("Hide", Act(() => _app.DisableWidget(Instance)));
         rest.Append("Add another copy", Act(() => _app.AddInstance(Manifest),
             enabled: _app.Settings.Instances(Manifest.Id).Count < InstanceId.MaxInstances));
+        rest.Append("Copy as picture", Act(CopyPicture));
+        rest.Append("Hide", Act(() => _app.DisableWidget(Instance)));
         // The first copy can only be hidden here: uninstalling a widget stays in Settings, where nothing can be undone by accident.
         if (InstanceId.IsExtra(Instance)) rest.Append("Remove copy", Act(() => _app.RemoveInstanceWithUndo(Instance)));
         root.AppendSection(null, rest);
+
+        var feedback = Gio.Menu.New();
+        feedback.Append(WidgetMenu.Feedback, Act(() => _app.OpenReport(new ReportContext("widget", Manifest.Id) { Instance = Instance })));
+        root.AppendSection(null, feedback);
 
         if (Prefs.DeveloperMode)
         {
@@ -164,6 +171,68 @@ sealed partial class WidgetWindow
             root.AppendSection(null, dev);
         }
         return (root, actions);
+    }
+
+    /// <summary>Size, Opacity, Move to monitor, Reset position and Notifications (as on Windows).</summary>
+    Gio.Menu LookItems(Func<Action, bool, bool?, string> act)
+    {
+        var ws = Ws;
+        var general = _app.Settings.General;
+        var look = Gio.Menu.New();
+        void Steps(string label, double[] values, Func<double, bool> ticked, Action<WidgetSettings, double?> set, double fallback, bool follows, bool enabled = true)
+        {
+            var sub = Gio.Menu.New();
+            var steps = Gio.Menu.New();
+            foreach (var v in values) steps.Append(WidgetMenu.Percent(v), act(() => Change(w => set(w, v)), enabled, ticked(v)));
+            sub.AppendSection(null, steps);
+            var own = Gio.Menu.New();
+            own.Append($"Default ({WidgetMenu.Percent(fallback)})", act(() => Change(w => set(w, null)), enabled, follows));
+            sub.AppendSection(null, own);
+            look.AppendSubmenu(label, sub);
+        }
+        Steps("Size", WidgetMenu.Sizes, v => WidgetMenu.IsSize(ws, v), (w, v) => WidgetMenu.SetSize(_app.Settings, w, v), general.DefaultScale, ws.UseDefaultScale);
+        Steps("Opacity", WidgetMenu.Opacities, v => WidgetMenu.IsOpacity(ws, v), (w, v) => w.Opacity = v, general.DefaultOpacity, ws.Opacity is null,
+            enabled: !general.ReduceTransparency); // then every widget is opaque
+        var monitors = _app.Monitors();
+        if (monitors.Count > 1)
+        {
+            var move = Gio.Menu.New();
+            var here = Placement.Find(monitors, Bounds)?.Name;
+            for (int n = 0; n < monitors.Count; n++)
+            {
+                var name = monitors[n].Name;
+                move.Append(WidgetMenu.MonitorLabel(n, monitors[n]), act(() => { MoveToMonitor(name); _app.SettingsChangedElsewhere(); }, true, name == here));
+            }
+            look.AppendSubmenu("Move to monitor", move);
+        }
+        look.Append("Reset position", act(() => _app.ResetPosition(Instance), true, null));
+        if (Manifest.Permissions.Notifications)
+        {
+            var on = Prefs.EffectiveNotifications(ws, general);
+            look.Append("Notifications", act(() => Change(w => w.Notifications = !on), true, on));
+        }
+        return look;
+    }
+
+    /// <summary>A setting picked in the menu: saved and applied like <c>umbractl configure</c>.</summary>
+    void Change(Action<WidgetSettings> set)
+    {
+        set(Ws);
+        _app.SaveSettings();
+        _app.SyncWindows();
+        PushSettings();
+        _app.SettingsChangedElsewhere();
+    }
+
+    /// <summary>Puts a picture of this widget (only its own web content) on the clipboard.</summary>
+    async void CopyPicture()
+    {
+        try
+        {
+            var png = await CaptureAsync();
+            _view.GetClipboard().SetTexture(Gdk.Texture.NewFromBytes(GLib.Bytes.New(png)));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Write($"[{Instance}] copy as picture failed: {ex.Message}"); }
     }
 
     /// <summary>Tab group entries: switch tabs and leave when grouped, otherwise join a group or start one (as on Windows).</summary>

@@ -71,13 +71,22 @@ export SHOTS=${1:-} HERE="$here"
   ok "edit mode: right press opens the menu without focus, Esc closes only the menu"
 
   # 5. Add to tab group > New group makes a group of this widget.
-  menu "$W" menu-widget; for _ in 1 2 3; do xdotool key Down; sleep 0.1; done; xdotool key Return; sleep 0.6; xdotool key Down; sleep 0.1; xdotool key Return; sleep 1.2 # the submenu opens on its "back" row
+  menu "$W" menu-widget; for _ in 1 2 3 4 5 6; do xdotool key Down; sleep 0.1; done; xdotool key Return; sleep 0.6; xdotool key Down; sleep 0.1; xdotool key Return; sleep 1.2 # the submenu opens on its "back" row
   $UMBRACTL groups | grep -q "menu-widget" || fail "New group did not make a group: $($UMBRACTL groups)"
   $UMBRACTL groups leave menu-widget >/dev/null; sleep 1
   ok "Add to tab group > New group groups the widget"
 
-  # 6. Add another copy.
+  # 5b. Size > 75 % (the submenu opens on its "back" row), then Reset position and Copy as picture run without an error.
+  menu "$W" menu-widget; for _ in 1 2 3; do xdotool key Down; sleep 0.1; done; xdotool key Return; sleep 0.6; xdotool key Down; sleep 0.1; xdotool key Return; sleep 1.2
+  json | grep -q "\"scale\": 0.75" || fail "Size > 75 % did not set the scale"
   pick "$W" menu-widget 5
+  pick "$W" menu-widget 8; sleep 4
+  grep -q "menu action failed\|copy as picture failed" "$UMBRA_DATA_DIR/umbra.log" && fail "a menu action failed"
+  $UMBRACTL configure menu-widget --scale default >/dev/null; sleep 1
+  ok "Size sets the scale; Reset position and Copy as picture run"
+
+  # 6. Add another copy.
+  pick "$W" menu-widget 7
   for _ in $(seq 1 20); do [ -n "$(win "$W2")" ] && break; sleep 0.25; done
   [ -n "$(win "$W2")" ] || fail "Add another copy made no second window"
   ok "Add another copy opens menu-widget#2"
@@ -91,7 +100,7 @@ export SHOTS=${1:-} HERE="$here"
   python3 "$HERE/fake-sni-watcher.py" "$reg" & wpid=$!
   for _ in $(seq 1 50); do [ -s "$reg" ] && break; sleep 0.2; done
   read -r _ service < "$reg" || fail "no tray registration"
-  pick "$W2" "menu-widget#2" 6
+  pick "$W2" "menu-widget#2" 10
   [ -z "$(win "$W2")" ] || fail "Remove copy left the window"
   [ "$(inst_enabled "menu-widget#2")" = absent ] || fail "menu-widget#2 still listed after Remove copy"
   layout=$(gdbus call --session -d "$service" -o /MenuBar -m com.canonical.dbusmenu.GetLayout -- 0 -1 "[]")
@@ -107,9 +116,21 @@ export SHOTS=${1:-} HERE="$here"
   ok "Remove copy + tray Undo restore the copy with its data"
 
   # 8. Hide turns the copy off.
-  pick "$W2" "menu-widget#2" 4
+  pick "$W2" "menu-widget#2" 9
   [ "$(inst_enabled "menu-widget#2")" = False ] || fail "Hide did not turn menu-widget#2 off: $(inst_enabled "menu-widget#2")"
   ok "Hide turns the widget off"
+  # 8b. Send feedback... opens the report box in Settings with the technical details; then Settings is moved off the widget.
+  pick "$W" menu-widget 10
+  for _ in $(seq 1 40); do xdotool search --onlyvisible --name "^Umbra\$" >/dev/null && break; sleep 0.25; done
+  S=$(xdotool search --onlyvisible --name "^Umbra\$" | head -1); [ -n "$S" ] || fail "Send feedback opened no Settings window"
+  for _ in $(seq 1 60); do grep -q "Report box opened (widget)" "$UMBRA_DATA_DIR/umbra.log" && break; sleep 0.25; done
+  grep -q "Report box opened (widget)" "$UMBRA_DATA_DIR/umbra.log" || fail "the report box did not open"
+  [ -n "$SHOTS" ] && sleep 6
+  [ -n "$SHOTS" ] && import -window root "$SHOTS/feedback.png"
+  grep -q "Report box failed\|Could not open the report box\|Technical details for the report box failed" "$UMBRA_DATA_DIR/umbra.log" && fail "the report box failed"
+  xdotool windowmove "$S" 800 100; sleep 1 # off the widget for the next click
+  ok "Send feedback opens the report box"
+
   # 9. Options... opens Settings (last: its window covers the widgets).
   pick "$W" menu-widget 1
   for _ in $(seq 1 40); do xdotool search --onlyvisible --name "^Umbra\$" >/dev/null && break; sleep 0.25; done

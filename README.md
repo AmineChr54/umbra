@@ -180,7 +180,7 @@ To help, see "Working on the Linux port" in [CONTRIBUTING.md](CONTRIBUTING.md).
   </tr>
 </table>
 
-Right-click any widget for Refresh, Options, Arrange widgets, Hide and Add another copy. Shift+right-click always opens Umbra's menu, even on widgets that use right-click themselves.
+Right-click any widget for Refresh, Options, Arrange widgets, its size, opacity and monitor, Copy as picture, Hide, Add another copy, and **Send feedback or report a bug**. Shift+right-click always opens Umbra's menu, even on widgets that use right-click themselves.
 
 <details>
 <summary><b>Settings screenshots</b></summary>
@@ -310,7 +310,7 @@ Umbra is community-built. The [roadmap board](https://github.com/users/AmineChr5
 - **Build a widget:** start with the [10-minute tutorial](docs/widgets/tutorial.md), then the [widget SDK](docs/widget-sdk.md), the [cookbook](docs/widgets/cookbook.md) and [CONTRIBUTING.md](CONTRIBUTING.md). `umbractl new my-widget` scaffolds one that already runs, `umbractl pack` makes a shareable `.umbrawidget`, and anyone can install one by double-click or from a link (Browse > Install from file / From URL).
 - **Make a theme:** a single `theme.json` with colors and corner radius, no code. See [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Work on the app:** pick a [`good first issue`](https://github.com/AmineChr54/umbra/labels/good%20first%20issue) and read [CLAUDE.md](CLAUDE.md) for the architecture and security rules (AI coding agents read it too).
-- **Found a bug?** Use **Settings > About > Report a problem** (anonymous, no account), or [open an issue](https://github.com/AmineChr54/umbra/issues/new/choose); `umbractl diagnostics` gives you a block to paste. For security problems, see [SECURITY.md](SECURITY.md).
+- **Found a bug?** Right-click the widget and pick **Send feedback or report a bug**, or use **Settings > About > Report a problem** (anonymous, no account), or [open an issue](https://github.com/AmineChr54/umbra/issues/new/choose); `umbractl diagnostics` gives you a block to paste. For security problems, see [SECURITY.md](SECURITY.md).
 
 ## Good to know
 
@@ -320,7 +320,7 @@ Umbra is community-built. The [roadmap board](https://github.com/users/AmineChr5
 
 ## Privacy
 
-Umbra has no account and doesn't track you. Settings, widget data and logs stay in `%APPDATA%\Umbra` (Linux: `~/.local/share/umbra`) on your PC. The only network traffic Umbra itself makes is the update check on GitHub for new releases and widget updates (hourly while it runs on Windows, where a new installer is also downloaded in the background; daily on Linux, which only notifies; you can turn it off in Settings), the widget and theme catalogs when you open Browse (with the install counts from the Umbra relay), the downloads you choose to install, one anonymous +1 for a catalog widget when you install it, so Browse can show install counts (only the widget's id: no user or machine id, no version, nothing about you or your PC; updates aren't counted; turn it off in **Data & privacy**), a problem report only when you write one and press Send in **Report a problem** (your text, the Umbra version, the OS, where you opened the box, the error shown with user folders and names removed and, if it was about a widget, its id and version; no name, email or id), and the requests a widget makes to hosts it declares in its `widget.json` (see **Data & privacy** in Settings). The website counts page views the same way: a path and the referring site, no cookie, no id, and nothing at all with Do Not Track or Global Privacy Control on.
+Umbra has no account and doesn't track you. Settings, widget data and logs stay in `%APPDATA%\Umbra` (Linux: `~/.local/share/umbra`) on your PC. The only network traffic Umbra itself makes is the update check on GitHub for new releases and widget updates (hourly while it runs on Windows, where a new installer is also downloaded in the background; daily on Linux, which only notifies; you can turn it off in Settings), the widget and theme catalogs when you open Browse (with the install counts from the Umbra relay), the downloads you choose to install, one anonymous +1 for a catalog widget when you install it, so Browse can show install counts (only the widget's id: no user or machine id, no version, nothing about you or your PC; updates aren't counted; turn it off in **Data & privacy**), a problem report only when you write one and press Send in **Report a problem** (your text and the type you picked, the Umbra version, the OS, where you opened the box, the error shown with user folders and names removed and, if it was about a widget, its id and version; technical details such as sizes, monitors and the last log lines about that widget, which you can read in full (**Show**) and switch off; a picture only if you add one; no name, email or id), and the requests a widget makes to hosts it declares in its `widget.json` (see **Data & privacy** in Settings). The website counts page views the same way: a path and the referring site, no cookie, no id, and nothing at all with Do Not Track or Global Privacy Control on.
 
 ## License
 

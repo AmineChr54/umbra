@@ -356,6 +356,29 @@ sealed class App : IUmbraHost
         return sb.ToString();
     }
 
+    /// <summary>The technical details for the "Report a problem" box (<see cref="ReportDetails"/>).</summary>
+    public string ReportDetailsFor(ReportContext ctx)
+    {
+        ReportWidget? widget = null;
+        if (ctx.Widget is { } id && Resolve(ctx.Instance ?? id) is { } r)
+        {
+            Size? size = Window(r.Instance) is { } w ? new Size(w.Width, w.Height) : null;
+            widget = new ReportWidget(r.Manifest, r.Instance, Settings.For(r.Manifest, r.Instance), size, CrashRecovery.IsStopped(r.Manifest.Id));
+        }
+        var monitors = new List<ReportMonitor>();
+        if (Gdk.Display.GetDefault()?.GetMonitors() is { } list)
+            for (uint i = 0; i < list.GetNItems(); i++)
+                if (list.GetObject(i) is Gdk.Monitor m)
+                {
+                    m.GetGeometry(out var g);
+                    monitors.Add(new ReportMonitor(g.Width, g.Height, (int)Math.Round(m.GetScale() * 100)));
+                }
+        var engine = $"WebKitGTK {WebKit.Functions.GetMajorVersion()}.{WebKit.Functions.GetMinorVersion()}.{WebKit.Functions.GetMicroVersion()}, pinning {Pin.Name}";
+        var uptime = DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime;
+        return ReportDetails.Build(new ReportHost(Settings.General, engine, uptime, SafeMode, monitors), widget, Log.Tail(2000),
+            [(Environment.UserName, "<user>"), (Environment.MachineName, "<machine>")]);
+    }
+
     // ---------- windows ----------
 
     IEnumerable<IWidgetView> IUmbraHost.OpenWindows => _windows.Values;

@@ -100,7 +100,8 @@ import { RELAY } from "../lib/beacon.mjs";
     renderReports();
   }
 
-  const WHERE = { about: "Settings", tray: "Tray menu", error: "From an error", crash: "Widget crashed" };
+  const WHERE = { about: "Settings", tray: "Tray menu", error: "From an error", crash: "Widget crashed", widget: "Widget menu" };
+  const KIND = { broken: "Not working", data: "Wrong data", display: "Looks wrong", slow: "Slow", idea: "Idea", other: "Other" };
   const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
   function ago(ms) {
     const s = (ms - Date.now()) / 1000;
@@ -114,12 +115,15 @@ import { RELAY } from "../lib/beacon.mjs";
     const title = (r.widget ? `[${r.widget}] ` : "") + (first.length > 70 ? first.slice(0, 67) + "…" : first);
     const body = [
       r.text, "",
+      ...(r.kind ? [`**Type:** ${KIND[r.kind] || r.kind}`, ""] : []),
       ...(r.error ? ["**Error shown:**", "> " + r.error.replace(/\n/g, "\n> "), ""] : []),
       "### Context",
       `- **Umbra:** ${r.version}`,
       `- **OS:** ${r.os}`,
       ...(r.widget ? [`- **Widget:** ${r.widget}${r.widgetVersion ? " " + r.widgetVersion : ""}`] : []),
       `- **Reported from:** ${WHERE[r.where] || r.where}, ${new Date(r.at).toISOString().slice(0, 10)}`,
+      ...(r.picture ? ["- **Picture:** in the reports inbox (not attached here)"] : []),
+      ...(r.details ? ["", "<details><summary>Technical details</summary>", "", "```text", r.details.replace(/```/g, "'''").slice(0, 1800), "```", "</details>"] : []),
       "", "_Reported anonymously from the app._",
     ].join("\n");
     return `https://github.com/AmineChr54/umbra/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
@@ -145,20 +149,28 @@ import { RELAY } from "../lib/beacon.mjs";
     c.className = "report" + (r.done ? " done" : "");
     c.innerHTML = `<header><span class="when"></span><span class="chips"></span></header><p class="text"></p>
       <blockquote class="err" hidden></blockquote>
-      <footer><button type="button" class="act" data-op="done"></button><a class="act" target="_blank" rel="noopener">Open as issue</a>
+      <details class="tech" hidden><summary>Technical details</summary><pre></pre></details><div class="pic" hidden></div>
+      <footer><button type="button" class="act" data-op="picture" hidden>Show picture</button><button type="button" class="act" data-op="done"></button><a class="act" target="_blank" rel="noopener">Open as issue</a>
       <button type="button" class="act danger" data-op="delete">Delete</button></footer>`;
     const when = c.querySelector(".when");
     when.textContent = ago(r.at);
     when.title = new Date(r.at).toLocaleString();
-    const chips = [`v${r.version}`, r.os, WHERE[r.where] || r.where, r.widget && `${r.widget}${r.widgetVersion ? " " + r.widgetVersion : ""}`].filter(Boolean);
-    c.querySelector(".chips").replaceChildren(...chips.map((t, i) => {
+    const chips = [r.kind && (KIND[r.kind] || r.kind), `v${r.version}`, r.os, WHERE[r.where] || r.where, r.widget && `${r.widget}${r.widgetVersion ? " " + r.widgetVersion : ""}`].filter(Boolean);
+    const own = r.kind ? chips[0] : null, widget = r.widget ? chips.at(-1) : null;
+    c.querySelector(".chips").replaceChildren(...chips.map((t) => {
       const s = document.createElement("span");
-      s.className = "chip" + (i === 3 ? " w" : "");
+      s.className = "chip" + (t === own || t === widget ? " w" : "");
       s.textContent = t;
       return s;
     }));
     c.querySelector(".text").textContent = r.text;
     if (r.error) { const q = c.querySelector(".err"); q.hidden = false; q.textContent = r.error; }
+    if (r.details) { const d = c.querySelector(".tech"); d.hidden = false; d.querySelector("pre").textContent = r.details; }
+    if (r.picture) {
+      const b = c.querySelector('[data-op="picture"]');
+      b.hidden = false;
+      b.addEventListener("click", () => showPicture(r, b, c.querySelector(".pic")));
+    }
     const done = c.querySelector('[data-op="done"]');
     done.textContent = r.done ? "Mark as new" : "Done";
     done.addEventListener("click", () => act(r, r.done ? "undone" : "done", done));
@@ -171,6 +183,23 @@ import { RELAY } from "../lib/beacon.mjs";
       setTimeout(() => { if (del.isConnected) { delete del.dataset.sure; del.textContent = "Delete"; } }, 3000);
     });
     return c;
+  }
+
+  /** Loads a report's picture on demand. Only ever a JPEG in an <img>, whatever the sender posted. */
+  async function showPicture(r, btn, box) {
+    if (box.firstChild) { box.hidden = !box.hidden; btn.textContent = box.hidden ? "Show picture" : "Hide picture"; return; }
+    btn.disabled = true;
+    try {
+      const res = await api("POST", { op: "picture", id: r.id });
+      if (typeof res.picture !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(res.picture)) throw new Error(res.error || "not kept any more");
+      const img = new Image();
+      img.alt = "Picture sent with this report";
+      img.src = "data:image/jpeg;base64," + res.picture;
+      box.append(img);
+      box.hidden = false;
+      btn.textContent = "Hide picture";
+    } catch (e) { btn.textContent = "Failed: " + (e.message || "try again"); }
+    btn.disabled = false;
   }
 
   async function act(r, op, btn) {
@@ -360,6 +389,12 @@ import { RELAY } from "../lib/beacon.mjs";
   .statspage .report .text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; font-size: .92rem; }
   .statspage .report .err { margin: 10px 0 0; padding: 7px 11px; border-left: 2px solid #ff8a8e; border-radius: 4px 8px 8px 4px; background: rgba(255, 90, 95, .08); color: #ffb3b5; font-size: .82rem; overflow-wrap: anywhere; }
   .statspage .report .err[hidden] { display: none; }
+  .statspage .report .tech { margin-top: 10px; font-size: .82rem; color: var(--text2); }
+  .statspage .report .tech[hidden], .statspage .report .pic[hidden], .statspage .report .act[hidden] { display: none; }
+  .statspage .report .tech summary { cursor: pointer; }
+  .statspage .report .tech pre { margin: 8px 0 0; padding: 10px 12px; max-height: 320px; overflow: auto; border-radius: 8px; background: var(--s1); font-size: .76rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .statspage .report .pic { margin-top: 10px; }
+  .statspage .report .pic img { display: block; max-width: 100%; border-radius: 8px; border: 1px solid var(--line2); }
   .statspage .report footer { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
   .statspage .report .act { font: inherit; font-size: .8rem; color: var(--text2); background: var(--s1); border: 1px solid var(--line2); border-radius: 8px; padding: 5px 11px; cursor: pointer; text-decoration: none; }
   .statspage .report .act:hover { color: var(--text); border-color: rgba(139, 147, 255, .6); }

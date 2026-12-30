@@ -18,7 +18,7 @@ test("reports: a report is stored with exactly the fields it sent, nothing about
     body: JSON.stringify({ ...good, where: "crash", widget: "clock", widgetVersion: "1.2.0", error: "Renderer exited", extra: "dropped" }),
   });
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { ok: true });
+  assert.deepEqual(res.body, { ok: true, picture: false });
   const s = r.storageOf("reports");
   const [[k, v]] = [...s.m].filter(([k]) => k.startsWith("r:"));
   assert.match(k, /^r:\d{15}-[0-9a-f]{4}$/);
@@ -39,6 +39,12 @@ test("reports: bad bodies are refused with 200 JSON and store nothing", async ()
     { ...good, where: "somewhere" },
     { ...good, widget: "../etc" },
     { ...good, widget: "clock", widgetVersion: "v1" },
+    { ...good, kind: "rant" },
+    { ...good, details: "d".repeat(REPORT_LIMITS.details + 1) },
+    { ...good, picture: "iVBORw0KGgo=" }, // a PNG
+    { ...good, picture: "/9j/<svg>" },
+    { ...good, picture: "/9j/" + "A".repeat(Math.ceil(REPORT_LIMITS.picture / 3) * 4) },
+    { ...good, picture: ["/9j/"] },
     { ...good, error: "e".repeat(REPORT_LIMITS.error + 1) },
   ];
   for (const b of bad) {
@@ -90,10 +96,10 @@ test("reports: listing, done and delete need the stats token", async () => {
 
 test("reports: at most perDay a day; old reports and counters are pruned", async () => {
   const r = createRelay({ STATS_TOKEN: TOKEN });
-  for (let i = 0; i < REPORT_LIMITS.perDay; i++) assert.deepEqual((await send(r, good)).body, { ok: true });
+  for (let i = 0; i < REPORT_LIMITS.perDay; i++) assert.deepEqual((await send(r, good)).body, { ok: true, picture: false });
   assert.match((await send(r, good)).body.error, /busy/);
   r.advance(DAY);
-  assert.deepEqual((await send(r, good)).body, { ok: true }, "a new day has a new budget");
+  assert.deepEqual((await send(r, good)).body, { ok: true, picture: false }, "a new day has a new budget");
   r.advance((REPORT_LIMITS.keepDays + 1) * DAY);
   await send(r, good);
   const keys = [...r.storageOf("reports").m.keys()];
@@ -119,4 +125,49 @@ test("reports: CORS allows the stats page to POST with its token", async () => {
   assert.equal(pre.status, 204);
   assert.match(pre.headers.get("access-control-allow-methods"), /POST/);
   assert.match(pre.headers.get("access-control-allow-headers"), /content-type/);
+});
+
+const PIC = "/9j/" + "A".repeat(Math.ceil(REPORT_LIMITS.picture / 3) * 4 - 4); // the largest one allowed
+
+test("reports: type, details and picture are stored; the picture is only handed out with the token", async () => {
+  const r = createRelay({ STATS_TOKEN: TOKEN });
+  const res = await send(r, { ...good, where: "widget", widget: "clock", kind: "display", details: "Engine: x\nLog:\nline", picture: PIC });
+  assert.deepEqual(res.body, { ok: true, picture: true });
+  const [rep] = (await list(r)).reports;
+  assert.equal(rep.kind, "display");
+  assert.equal(rep.details, "Engine: x\nLog:\nline");
+  assert.equal(rep.picture, true, "the list only says that there is one");
+  assert.deepEqual(await op(r, { op: "picture", id: rep.id }, "nope"), { error: "unauthorized" });
+  assert.deepEqual(await op(r, { op: "picture", id: rep.id }), { picture: PIC });
+  await op(r, { op: "delete", id: rep.id });
+  assert.equal([...r.storageOf("reports").m.keys()].filter((k) => /^[rp]:/.test(k)).length, 0, "the picture goes with its report");
+});
+
+test("reports: the largest report with every field fits the body limit", async () => {
+  const r = createRelay({ STATS_TOKEN: TOKEN });
+  // .NET escapes an emoji as \\uXXXX\\uXXXX, 12 bytes a character.
+  const esc = (n) => "\\ud83d\\ude00".repeat(n);
+  const { text, ...rest } = good;
+  const body = JSON.stringify({ ...rest, picture: PIC }).slice(0, -1)
+    + `,"text":"${esc(REPORT_LIMITS.text)}","error":"${esc(REPORT_LIMITS.error)}","details":"${esc(REPORT_LIMITS.details)}"}`;
+  assert.deepEqual((await send(r, body)).body, { ok: true, picture: true });
+});
+
+test("reports: pictures have their own daily and stored caps, the text still arrives", async () => {
+  const r = createRelay({ STATS_TOKEN: TOKEN });
+  const small = { ...good, picture: "/9j/AAAA" };
+  const keys = (p) => [...r.storageOf("reports").m.keys()].filter((k) => k.startsWith(p));
+  for (let i = 0; i < REPORT_LIMITS.picturesPerDay; i++) { r.advance(1000); assert.equal((await send(r, small)).body.picture, true); }
+  assert.deepEqual((await send(r, small)).body, { ok: true, picture: false });
+  for (let d = 0; d < 4; d++) {
+    r.advance(DAY);
+    for (let i = 0; i < REPORT_LIMITS.picturesPerDay; i++) { r.advance(1000); await send(r, small); }
+  }
+  assert.equal(keys("p:").length, REPORT_LIMITS.pictures);
+  const flagged = [...r.storageOf("reports").m].filter(([k, v]) => k.startsWith("r:") && v.picture).map(([k]) => "p:" + k.slice(2)).sort();
+  assert.deepEqual(flagged, keys("p:").sort(), "a report says it has a picture exactly when one is stored");
+  assert.equal(keys("q:").length, 1);
+  r.advance((REPORT_LIMITS.keepDays + 1) * DAY);
+  await send(r, good);
+  assert.equal(keys("p:").length, 0);
 });

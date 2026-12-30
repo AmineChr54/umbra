@@ -313,13 +313,15 @@ POSTs the relay takes; every answer is still status-200 JSON with CORS for any o
 
 | Call | Who | Response |
 |---|---|---|
-| `POST /stats/report`, JSON body (at most 4 KB) `{ text, version, os, where, widget?, widgetVersion?, error? }` | the app | `{ ok }`, or `{ error }` (too short/long, bad field, `busy, try again tomorrow`) |
-| `GET /stats/reports` with `Authorization: Bearer <STATS_TOKEN>` | the private dashboard | `{ reports: [{ id, at, text, version, os, where, widget?, widgetVersion?, error?, done }], newCount, total, now }`, newest first, at most 500 |
+| `POST /stats/report`, JSON body (at most 200 KB) `{ text, version, os, where, widget?, widgetVersion?, error?, kind?, details?, picture? }` | the app | `{ ok, picture }` (whether a picture was kept), or `{ error }` (too short/long, bad field, `busy, try again tomorrow`) |
+| `GET /stats/reports` with `Authorization: Bearer <STATS_TOKEN>` | the private dashboard | `{ reports: [{ id, at, text, version, os, where, widget?, widgetVersion?, error?, kind?, details?, picture?: true, done }], newCount, total, now }`, newest first, at most 500 |
 | `POST /stats/reports` with the token, body `{ op: "done" \| "undone" \| "delete", id }` | the private dashboard | `{ ok }`, or `{ error }` |
+| `POST /stats/reports` with the token, body `{ op: "picture", id }` | the private dashboard | `{ picture }` (base64 JPEG, or null), or `{ error }` |
 
 Fields: `text` 10-2000 characters (control characters removed), `version`/`widgetVersion` like `1.2.3`, `os` up to 60
-plain characters, `where` one of `about`, `tray`, `error`, `crash`, `widget` a widget id, `error` up to 300 characters
-(the app scrubs user folders and names first). Unknown fields are dropped. Stored: `r:<ms>-<4 hex>` per report and
+plain characters, `where` one of `about`, `tray`, `error`, `crash`, `widget` (a widget's right-click menu); the `widget` field a widget id, `error` up to 300 characters
+(the app scrubs user folders and names first), `kind` one of `broken`, `data`, `display`, `slow`, `idea`, `other`, `details` up to 4000
+characters of technical details, `picture` a base64 JPEG of at most 90 KB (its own key `p:<id>`; at most 30 a day, the newest 100 kept). Unknown fields are dropped. Stored: `r:<ms>-<4 hex>` per report and
 `c:<YYYY-MM-DD>` = that day's count. No IP address, user agent, header or id is stored or derived. At most 100 reports a
 day from everyone together and 1000 kept (oldest dropped first); reports older than 180 days are deleted. Tests:
 `tests/relay/reports.test.mjs`.

@@ -42,7 +42,7 @@ Positions are screen coordinates in physical pixels. A widget remembers which mo
 
 ## The right-click menu
 
-Right-click a widget for **Refresh**, **Options** (opens Settings on its card), **Arrange widgets**, its tab-group items, **Hide** and **Add another copy**. Extra copies can be removed from the menu, with **Undo** in the tray menu. A widget that handles right-click itself keeps its own menu; <kbd>Shift</kbd>+right-click always opens Umbra's.
+Right-click a widget for **Refresh**, **Options** (opens Settings on its card), **Arrange widgets**, **Size**, **Opacity**, **Move to monitor** (with more than one), **Reset position**, **Notifications** (for widgets that use them), its tab-group items, **Add another copy**, **Copy as picture** (an image of just that widget on the clipboard), **Hide** and **Send feedback or report a bug**. Extra copies can be removed from the menu, with **Undo** in the tray menu. A widget that handles right-click itself keeps its own menu; <kbd>Shift</kbd>+right-click always opens Umbra's.
 
 ## Save the arrangement
 

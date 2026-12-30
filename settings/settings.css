@@ -843,10 +843,11 @@ select:not(.select):focus, input:is([type=number], [type=text], [type=time]):not
 .report { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px;
   background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(6px); animation: report-fade 180ms var(--ease-out) both; }
 .report[hidden] { display: none; }
-.report-card { position: relative; width: min(480px, 100%); padding: 22px 22px 18px; border: 1px solid #1e1f24; border-radius: 18px;
+.report-card { position: relative; width: min(640px, 100%); max-height: calc(100vh - 32px); box-sizing: border-box; padding: 22px 22px 18px; border: 1px solid #1e1f24; border-radius: 18px;
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 5%, var(--surface-1)) 0%, var(--surface-1) 38%);
   box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  animation: report-pop 240ms var(--ease-out) both; overflow: hidden; }
+  animation: report-pop 240ms var(--ease-out) both; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 22%, transparent) transparent; }
+.report-card:has(.report-done:not([hidden])) { overflow: hidden; }
 @keyframes report-fade { from { opacity: 0; } }
 @keyframes report-pop { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
 .report-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
@@ -864,8 +865,38 @@ select:not(.select):focus, input:is([type=number], [type=text], [type=time]):not
   background: rgba(255, 90, 95, 0.08); color: #ffb3b5; font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere;
   max-height: 4.4em; overflow: hidden; }
 .report-error[hidden] { display: none; }
+.report-kinds { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+.report-kinds button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px 6px 9px; border: 0; border-radius: 999px;
+  font: inherit; font-size: 12.5px; color: var(--text-2); background: transparent; box-shadow: inset 0 0 0 1px var(--line); cursor: pointer;
+  transition: color 140ms, background 140ms, box-shadow 140ms; }
+.report-kinds button:hover { color: var(--text); background: color-mix(in srgb, var(--text) 5%, transparent); }
+.report-kinds button[aria-checked="true"] { color: var(--accent-strong); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.report-kinds .ico { width: 15px; height: 15px; }
+.report-hint { margin: 6px 2px 0; font-size: 11.5px; color: var(--text-3); }
+.report-hint kbd { font: inherit; font-weight: 650; color: var(--text-2); }
+.report-pic { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 11px 12px; border: 1px dashed color-mix(in srgb, var(--text) 18%, transparent);
+  border-radius: 12px; transition: border-color 140ms, background 140ms; }
+.report-pic.over { border-color: var(--accent); background: var(--accent-soft); }
+.report-pic-ico { flex: none; color: var(--accent-strong); }
+.report-pic-ico .ico { display: block; width: 22px; height: 22px; }
+.report-thumb { flex: none; width: 76px; height: 50px; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: #000; box-shadow: 0 0 0 1px var(--line); cursor: zoom-in; }
+.report-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.report-pic.big { flex-wrap: wrap; }
+.report-pic.big .report-thumb { width: 100%; height: auto; cursor: zoom-out; }
+.report-pic.big .report-thumb img { height: auto; max-height: 420px; }
+.report-pic :is([hidden]) { display: none; }
+.report-pic-text { flex: 1; min-width: 0; margin-left: 4px; font-size: 12px; line-height: 1.4; color: var(--text-3); }
+.report-pic-text strong { display: block; font-size: 12.5px; font-weight: 600; color: var(--text); }
+.report-pic .btn { flex: none; }
+.report-tech { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 12px; font-size: 12.5px; color: var(--text-2); }
+.report-tech[hidden], .report-tech pre[hidden] { display: none; }
+.report-tech-row { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.report-tech-row input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
+.report-tech .report-link { margin: 0 0 0 auto; text-decoration-color: currentColor; }
+.report-tech pre { flex-basis: 100%; max-height: 150px; margin: 4px 0 0; padding: 10px 12px; box-sizing: border-box; overflow: auto; border-radius: 10px; background: #000;
+  box-shadow: inset 0 0 0 1px var(--line); font: 11.5px/1.5 "Cascadia Mono", Consolas, monospace; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .report-field { position: relative; }
-.report-field textarea { display: block; width: 100%; min-height: 132px; max-height: 300px; resize: vertical; box-sizing: border-box;
+.report-field textarea { display: block; width: 100%; min-height: 112px; max-height: 300px; resize: vertical; box-sizing: border-box;
   padding: 12px 14px 26px; border: 0; border-radius: 12px; outline: none; font: inherit; font-size: 13.5px; line-height: 1.5;
   color: var(--text); background: #000; box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow 140ms; }
 .report-field textarea::placeholder { color: var(--text-3); }
@@ -878,7 +909,7 @@ select:not(.select):focus, input:is([type=number], [type=text], [type=time]):not
 .report-meta .ico { flex: none; width: 14px; height: 14px; margin-top: 1px; }
 .report-msg { margin: 8px 2px 0; font-size: 12.5px; color: #ff9a9d; }
 .report-msg:empty { display: none; }
-.report-foot { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.report-foot { position: sticky; bottom: -18px; display: flex; align-items: center; gap: 8px; margin: 8px -22px -18px; padding: 10px 22px 18px; background: var(--surface-1); }
 .report-link { margin-right: auto; padding: 4px 2px; border: 0; background: none; font: inherit; font-size: 12px; color: var(--text-3);
   cursor: pointer; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: color 140ms, text-decoration-color 140ms; }
 .report-link:hover { color: var(--text-2); text-decoration-color: currentColor; }

@@ -28,11 +28,14 @@ Umbra has no account and doesn't track you. Its own network traffic is limited t
    user or machine id, no version and nothing about your PC, and updates or file installs aren't counted. The Umbra relay
    keeps only the total per widget. Turn it off with **Count my widget installs** in **Data & privacy**; that also stops
    Browse from loading the counts,
-4. a problem report, only when you write one in **Report a problem** (Settings > About, the tray menu, the **Report**
+4. a problem report, only when you write one in **Report a problem** (a widget's right-click menu, Settings > About, the tray menu, the **Report**
    button on an error message or on a widget's "stopped working" page) and press **Send**: your text, the Umbra version,
    the OS (for example "Windows 11 (26200)") and, when it was about a widget, that widget's id and version, plus the error
-   message you saw with your user folder and name taken out. No name, email, user or machine id, log or settings. The box
-   shows exactly what is added before you send. Reports are kept at most 180 days and only the developer can read them,
+   message you saw with your user folder and name taken out and the type you picked. **Technical details** are added unless
+   you untick them: sizes, scale and opacity, monitor sizes, theme, web engine version, whether the widget crashed, and
+   Umbra's last 15 log lines about that widget without paths, names, script names, notification titles or full web addresses. A picture
+   is sent only if you add one; it is re-drawn first, so the file's name and metadata stay on your PC. No name, email,
+   user or machine id, widget options or widget data. **Show** in the box lists exactly what is added before you send. Reports are kept at most 180 days and only the developer can read them,
 5. requests that widgets make to hosts they declared in their `widget.json`.
 
 This website counts page views the same way: the page's path and the referring site's name, no cookie, no id, and

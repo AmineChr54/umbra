@@ -320,7 +320,7 @@
           <div class="row">
             <div class="row-text">
               <div class="row-title">Count my widget installs</div>
-              <div class="row-sub">When you install a widget from the catalog, Umbra sends one anonymous +1 for that widget, so Browse can show how many people use it. Nothing else: no id, no version, nothing about you or this PC, and updates aren't counted. Off also stops Browse from loading the counts. (A problem report is sent only when you write one in About > Report a problem and press Send.)</div>
+              <div class="row-sub">When you install a widget from the catalog, Umbra sends one anonymous +1 for that widget, so Browse can show how many people use it. Nothing else: no id, no version, nothing about you or this PC, and updates aren't counted. Off also stops Browse from loading the counts. (A problem report is sent only when you write one, in About > Report a problem or from a widget's right-click menu, and press Send.)</div>
             </div>
             <label class="switch"><input type="checkbox" id="countInstalls"><span></span></label>
           </div>
@@ -413,10 +413,36 @@
         <button class="report-x" type="button" id="reportClose" aria-label="Close"><span class="ico" data-icon="x"></span></button>
       </div>
       <blockquote class="report-error" id="reportError" hidden></blockquote>
+      <div class="report-kinds" id="reportKinds" role="radiogroup" aria-label="What is it about?">
+        <button type="button" role="radio" aria-checked="false" data-kind="broken"><span class="ico" data-icon="bug"></span>Not working</button>
+        <button type="button" role="radio" aria-checked="false" data-kind="data"><span class="ico" data-icon="chart"></span>Wrong data</button>
+        <button type="button" role="radio" aria-checked="false" data-kind="display"><span class="ico" data-icon="monitor"></span>Looks wrong</button>
+        <button type="button" role="radio" aria-checked="false" data-kind="slow"><span class="ico" data-icon="clock"></span>Slow</button>
+        <button type="button" role="radio" aria-checked="false" data-kind="idea"><span class="ico" data-icon="bulb"></span>Idea</button>
+        <button type="button" role="radio" aria-checked="false" data-kind="other"><span class="ico" data-icon="chat"></span>Other</button>
+      </div>
       <div class="report-field">
         <textarea id="reportText" rows="6" maxlength="2000" spellcheck="true" aria-label="What happened"
           placeholder="What happened, and what did you expect instead?"></textarea>
         <span class="report-count" id="reportCount" aria-hidden="true"></span>
+      </div>
+      <p class="report-hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to send</p>
+      <div class="report-pic" id="reportPic">
+        <span class="report-pic-ico"><span class="ico" data-icon="image"></span></span>
+        <button class="report-thumb" type="button" id="reportThumbBtn" aria-label="Enlarge the picture" aria-expanded="false" hidden><img id="reportThumb" alt="The picture that will be sent" /></button>
+        <div class="report-pic-text">
+          <strong id="reportPicTitle">Add a picture</strong>
+          <span id="reportPicSub"></span>
+        </div>
+        <button class="btn ghost" type="button" id="reportShot" hidden><span class="ico" data-icon="camera"></span>Picture of this widget</button>
+        <button class="btn ghost" type="button" id="reportBrowse">Browse</button>
+        <button class="btn ghost" type="button" id="reportUnpic" hidden>Remove</button>
+        <input type="file" id="reportFile" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif" hidden />
+      </div>
+      <div class="report-tech" id="reportTech" hidden>
+        <label class="report-tech-row"><input type="checkbox" id="reportTechOn" checked /><span>Send technical details, they help to find the cause</span></label>
+        <button class="report-link" type="button" id="reportTechShow" aria-expanded="false" aria-controls="reportTechText">Show</button>
+        <pre id="reportTechText" tabindex="0" hidden></pre>
       </div>
       <p class="report-meta"><span class="ico" data-icon="info"></span><span>Also sent: <span id="reportMeta"></span></span></p>
       <p class="report-msg" id="reportMsg" role="alert"></p>
@@ -428,7 +454,7 @@
       <div class="report-done" id="reportDone" hidden aria-live="polite">
         <svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23" /><path d="m16 27 7 7 13-15" /></svg>
         <strong>Thanks, it's on its way.</strong>
-        <span>Every report gets read.</span>
+        <span id="reportDoneNote">Every report gets read.</span>
       </div>
     </form>
   </div>
