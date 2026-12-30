@@ -4,7 +4,7 @@
   "name": "Internships",
   "description": "New international software internships from the speedyapply 2027 list, filtered to EMEA (or any region). Unread postings are marked and counted; click one to open it.",
   "author": "AmineChr54",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "category": "info",
   "manifestVersion": 1,
   "entry": "index.html",

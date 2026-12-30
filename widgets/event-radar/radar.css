@@ -231,7 +231,7 @@ html, body { height: 100%; overflow: hidden; }
 }
 .btn:hover { background: var(--surface-2); }
 .btn svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.btn.primary { color: #000; background: var(--accent); }
+.btn.primary { color: var(--on-accent, #000); background: var(--accent); }
 .btn.primary:hover { background: var(--accent-strong); }
 .btn.primary:disabled { opacity: 0.35; cursor: default; }
 .btn.danger { color: var(--down); background: none; padding: 0 10px; }

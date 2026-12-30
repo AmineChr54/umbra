@@ -50,6 +50,20 @@
     const m = /rgba?\((\d+), (\d+), (\d+)/.exec(getComputedStyle(document.documentElement).backgroundColor);
     const light = !!m && 0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3] > 140;
     document.documentElement.style.colorScheme = light ? "light" : "";
+    applyOnAccent();
+  }
+  // --on-accent: black or white, whichever reads better on the active accent (theme, picked or Windows accent), for text and
+  // icons drawn on an accent fill. Same rule as applyOnAccent in settings/settings.js: keep the two in step.
+  function applyOnAccent() {
+    const root = document.documentElement;
+    let probe = document.getElementById("umbra-accent-probe");
+    if (!probe) { probe = document.createElement("meta"); probe.id = "umbra-accent-probe"; probe.style.color = "var(--accent)"; document.head.append(probe); }
+    const m = /rgba?\((\d+), (\d+), (\d+)/.exec(getComputedStyle(probe).color);
+    if (!m) { root.style.removeProperty("--on-accent"); return; }
+    const lin = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+    const l = 0.2126 * lin(m[1]) + 0.7152 * lin(m[2]) + 0.0722 * lin(m[3]);
+    // Contrast with black is (l + 0.05) / 0.05, with white 1.05 / (l + 0.05): black reads better above l = 0.179.
+    root.style.setProperty("--on-accent", l > 0.179 ? "#000" : "#fff");
   }
 
   // Appearance options from Settings (corner radius, calm motion) arrive as one more :root rule, applied after the theme.

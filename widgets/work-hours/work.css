@@ -61,7 +61,7 @@ button { font: inherit; color: inherit; }
 .discard { order: 3; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text-3); cursor: pointer; }
 .discard:hover { background: var(--surface-3); color: var(--down); }
 .discard svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
-.go { order: 4; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px 0 11px; border: 0; border-radius: 9px; font-size: 12.5px; font-weight: 600; color: #000; background: var(--accent); cursor: pointer; }
+.go { order: 4; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px 0 11px; border: 0; border-radius: 9px; font-size: 12.5px; font-weight: 600; color: var(--on-accent, #000); background: var(--accent); cursor: pointer; }
 .go:hover { filter: brightness(1.1); }
 .go svg { width: 14px; height: 14px; fill: currentColor; }
 .go .i-stop { display: none; }
@@ -131,7 +131,7 @@ button { font: inherit; color: inherit; }
 .actions { display: flex; gap: 6px; margin-top: 2px; }
 .btn { height: 30px; padding: 0 14px; border: 0; border-radius: 8px; font-size: 12.5px; font-weight: 600; background: var(--surface-3); cursor: pointer; }
 .btn:hover { filter: brightness(1.2); }
-.btn.primary { color: #000; background: var(--accent); }
+.btn.primary { color: var(--on-accent, #000); background: var(--accent); }
 .btn.danger { color: var(--down); background: none; padding: 0 8px; }
 .btn.danger:hover { background: color-mix(in srgb, var(--down) 14%, transparent); }
 

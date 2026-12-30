@@ -45,7 +45,7 @@ button, input { font: inherit; }
 #restart { min-width: 68px; }
 #new { min-width: 82px; }
 .btn:disabled { color: var(--text-3); cursor: default; }
-.btn.accent { color: #000; background: var(--accent); }
+.btn.accent { color: var(--on-accent, #000); background: var(--accent); }
 .btn.accent:hover:not(:disabled) { background: var(--accent-strong); }
 .btn.warn { color: #000; background: var(--down); }
 .pick { width: 74px; height: 26px; padding: 0 8px; font-size: 12px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 8px; outline: none; }

@@ -32,7 +32,7 @@ html, body { height: 100%; overflow: hidden; }
   display: block; height: 100%; width: 0;
   border-radius: inherit;
   background: var(--accent);
-  box-shadow: 0 0 8px rgba(139, 147, 255, 0.5);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 50%, transparent);
   transition: width 500ms var(--ease-out);
 }
 
@@ -78,7 +78,7 @@ html, body { height: 100%; overflow: hidden; }
 .row.done .check, .row.leaving .check {
   border-color: var(--accent);
   background: var(--accent);
-  color: #000;
+  color: var(--on-accent, #000);
 }
 .row.leaving .check { animation: pop 300ms var(--ease-out); }
 @keyframes pop { 40% { transform: scale(1.18); } 100% { transform: scale(1); } }
@@ -195,7 +195,7 @@ html, body { height: 100%; overflow: hidden; }
   transition: border-color 140ms, background 140ms;
 }
 .add[hidden] { display: none; }
-.add:focus-within { border-color: rgba(139, 147, 255, 0.45); background: var(--surface-2); }
+.add:focus-within { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--surface-2); }
 .plus { flex: none; width: 20px; height: 20px; display: grid; place-items: center; color: var(--accent); }
 .plus svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .add input {
@@ -260,7 +260,7 @@ html, body { height: 100%; overflow: hidden; }
   background: var(--surface-3); border: 0; border-radius: 50%;
   cursor: pointer;
 }
-.day.on { color: #000; background: var(--accent); }
+.day.on { color: var(--on-accent, #000); background: var(--accent); }
 
 .stepper { display: inline-flex; align-items: center; gap: 2px; }
 .stepper button {

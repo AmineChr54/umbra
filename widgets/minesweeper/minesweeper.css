@@ -21,8 +21,10 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); }
 .face:active { transform: scale(0.94); }
 .face svg { width: 100%; height: 100%; display: block; }
 .face .skin { fill: var(--accent); }
-.face .f { display: none; fill: #000; stroke: none; }
-.face .ln { fill: none; stroke: #000; stroke-width: 1.7; stroke-linecap: round; }
+.face { --ink: var(--on-accent, #000); }
+.ms[data-face="won"] .face, .ms[data-face="lost"] .face { --ink: #000; }
+.face .f { display: none; fill: var(--ink); stroke: none; }
+.face .ln { fill: none; stroke: var(--ink); stroke-width: 1.7; stroke-linecap: round; }
 .ms[data-face="smile"] .f-smile, .ms[data-face="oh"] .f-oh, .ms[data-face="won"] .f-won, .ms[data-face="lost"] .f-lost { display: inline; }
 .ms[data-face="won"] .skin { fill: var(--up); }
 .ms[data-face="lost"] .skin { fill: var(--down); }
