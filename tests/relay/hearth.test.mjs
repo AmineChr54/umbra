@@ -297,3 +297,81 @@ test("pet: level follows xp", async () => {
   assert.equal(p.level, 1);
   assert.equal(p.nextXp, 4);
 });
+
+// ---------- mending a streak ----------
+
+const both = async (a, b) => { await a.call("care", { action: "feed" }); return (await b.call("care", { action: "feed" })).pet; };
+async function streakOf(n, vars) {
+  const r = createRelay(vars);
+  const c = await pairCouple(r);
+  for (let i = 0; i < n; i++) { if (i) r.advance(DAY); await both(c.a, c.b); }
+  return { r, ...c };
+}
+
+test("mend: one missed day, before the next full day: the streak carries on", async () => {
+  const { r, a, b } = await streakOf(5);
+  assert.equal((await a.sync(0)).pet.mend, null);
+  assert.equal((await a.call("mend")).error, "nothing to mend");
+  r.advance(2 * DAY);
+  await a.call("care", { action: "feed" });
+  const p = (await a.sync(0)).pet;
+  assert.deepEqual([p.bond.streak, p.mend.n, p.mendFrom], [0, 5, 0]);
+  const m = await b.call("mend");
+  assert.deepEqual([m.ok, m.streak, m.pet.bond.streak, m.pet.bond.a, m.pet.mend], [true, 5, 5, true, null]);
+  assert.deepEqual(m.pet.log.at(-1).slice(1), ["b", "mend", 5]);
+  assert.equal((await b.call("care", { action: "feed" })).pet.bond.streak, 6);
+});
+
+test("mend: after a new streak began, both parts are joined, for 3 days", async () => {
+  const { r, a, b } = await streakOf(5);
+  r.advance(2 * DAY);
+  assert.deepEqual([(await both(a, b)).bond.streak, (await a.sync(0)).pet.mend.n], [1, 6]);
+  r.advance(DAY);
+  assert.equal((await both(a, b)).mend.n, 7);
+  assert.equal((await a.call("mend")).pet.bond.streak, 7);
+  r.advance(DAY);
+  assert.equal((await both(a, b)).bond.streak, 8);
+
+  const late = await streakOf(5);
+  late.r.advance(2 * DAY);
+  for (let i = 0; i < 4; i++) { await both(late.a, late.b); if (i < 3) late.r.advance(DAY); }
+  assert.equal((await late.a.sync(0)).pet.mend, null);
+  assert.equal((await late.a.call("mend")).error, "nothing to mend");
+});
+
+test("mend: not for two missed days or a streak of one, and once a week", async () => {
+  const two = await streakOf(5);
+  two.r.advance(3 * DAY);
+  assert.equal((await two.a.call("mend")).error, "nothing to mend");
+  assert.equal((await both(two.a, two.b)).mend, null);
+  assert.equal((await two.a.call("mend")).error, "nothing to mend");
+  const one = await streakOf(1);
+  one.r.advance(2 * DAY);
+  assert.equal((await one.a.call("mend")).error, "nothing to mend");
+
+  const { r, a, b } = await streakOf(5);
+  r.advance(2 * DAY);
+  await both(a, b);
+  assert.equal((await a.call("mend")).streak, 6);
+  assert.equal((await b.call("mend")).error, "nothing to mend", "a second click adds nothing");
+  r.advance(2 * DAY);
+  const again = await a.call("mend");
+  assert.deepEqual([again.error, again.retryIn], ["mended lately", 5 * 86400]);
+  assert.equal((await a.sync(0)).pet.mend, null, "not offered while the weekly limit runs");
+});
+
+test("repair: only with the token from the header, adds the old streak once", async () => {
+  const TOKEN = "t".repeat(40);
+  const { r, room, a } = await streakOf(1, { STATS_TOKEN: TOKEN });
+  const go = (was, auth, extra = "") => r.raw(`/hearth/repair?room=${room}&me=a&key=${a.key}&was=${was}${extra}`, { headers: auth ? { authorization: auth } : {} }).then((x) => x.body);
+  assert.equal((await go(19)).error, "unauthorized");
+  assert.equal((await go(19, "Bearer nope")).error, "unauthorized");
+  assert.equal((await go(19, "", "&auth=Bearer%20" + TOKEN)).error, "unauthorized", "never from the URL");
+  assert.equal((await go("x", "Bearer " + TOKEN)).error, "bad streak");
+  assert.equal((await go(19, "Bearer " + TOKEN)).pet.bond.streak, 20);
+  assert.deepEqual(await go(19, "Bearer " + TOKEN), { error: "already that long", streak: 20 });
+  r.advance(3 * DAY);
+  assert.equal((await go(30, "Bearer " + TOKEN)).error, "no running streak");
+  const closed = await streakOf(1);
+  assert.equal((await closed.r.raw(`/hearth/repair?room=${closed.room}&me=a&key=${closed.a.key}&was=19`, { headers: { authorization: "Bearer undefined" } })).body.error, "unauthorized");
+});

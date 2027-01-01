@@ -271,6 +271,8 @@
     if (e === "not unlocked") return "That one isn't unlocked yet.";
     if (e === "not found" || e === "bad item" || e === "bad game" || e === "bad quest" || e === "bad spot") return "The relay doesn't know this yet. It needs an update.";
     if (e === "not done yet") return "Not done yet: keep going!";
+    if (e === "nothing to mend") return "There is no streak to mend any more.";
+    if (e === "mended lately") return `You can mend a streak once a week. Next time in ${Math.ceil((r.retryIn || 86400) / 86400)} d.`;
     if (e === "already claimed") return "Already claimed.";
     return "The relay did not take that. Please try again in a moment.";
   }
@@ -298,6 +300,7 @@
       case "chest": return `${who} opened the daily chest`;
       case "week": return `${who} finished the weekly quest` + (detail ? `: ${label(detail)} for ${pet}!` : "");
       case "bond": return `You both cared today: ${detail} day streak`;
+      case "mend": return `${who} mended the streak: ${detail} days`;
       case "buy": return `${who} bought ${label(detail)}`;
       case "gift": return `${who} wrapped a gift`;
       case "open": return `${who} opened a gift: ${label(detail)}`;

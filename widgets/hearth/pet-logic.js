@@ -85,6 +85,8 @@
       level: Math.max(1, Math.floor(num(raw.level, 1))), xp: Math.max(0, num(raw.xp, 0)),
       nextXp: raw.nextXp === null ? null : Number.isFinite(Number(raw.nextXp)) ? Number(raw.nextXp) : nextXpAt(Math.max(1, Math.floor(num(raw.level, 1)))),
       bond,
+      mend: raw.mend && Number(raw.mend.n) > 0 && Number(raw.mend.until) > 0 ? { n: Math.floor(Number(raw.mend.n)), until: Number(raw.mend.until) } : null,
+      mendFrom: typeof raw.mendFrom === "number" ? raw.mendFrom : null,   // null: a relay without mending
       rate: { food: num(rate.food, DEFAULT_RATE.food), water: num(rate.water, DEFAULT_RATE.water), love: num(rate.love, DEFAULT_RATE.love), clean: hasClean ? num(rate.clean, DEFAULT_RATE.clean) : 0 },
       min: clamp(num(raw.min, MIN_STAT), 0, MAX_STAT),
     };
@@ -102,6 +104,19 @@
     // The day the streak last counted: the answer's own day when it was done, else the day before it (when there was a streak at all).
     const lastDone = bond.done ? bond.day : bond.streak > 0 ? prevDay(bond.day) : "";
     return { day, a: false, b: false, done: false, streak: lastDone && lastDone === prevDay(day) ? bond.streak : 0 };
+  }
+
+  /**
+   * The streak "Mend" would bring back now, or 0. The relay's own offer while it lasts; otherwise the day rolled over since its
+   * last answer, and the streak broke just now: its last full day is the day before yesterday. The relay decides when asked.
+   */
+  function mendOffer(p, nowMs) {
+    if (p.mendFrom === null || p.mendFrom === undefined || nowMs < p.mendFrom) return 0;
+    if (p.mend && nowMs < p.mend.until) return p.mend.n;
+    const b = p.bond;
+    if (!b.day || b.streak < 2) return 0;
+    const lastDone = b.done ? b.day : prevDay(b.day);
+    return lastDone === prevDay(prevDay(utcDay(nowMs))) ? b.streak : 0;
   }
 
   /** happy | content | sad from the stats. Mirrors tools/umbra-relay/hearth.js petView (average >= 65 / >= 35, clean counted when
@@ -128,6 +143,7 @@
       food, water, love, clean, hasClean: !!p.hasClean, exact, bucket, ageMs,
       level: p.level, xp: p.xp, nextXp: p.nextXp,
       bond: base.trusted ? rollBond(p.bond, nowMs) : Object.assign({}, p.bond),
+      mend: base.trusted ? mendOffer(p, nowMs) : 0,
       min: p.min,
     };
   }

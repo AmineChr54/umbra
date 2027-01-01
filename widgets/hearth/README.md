@@ -22,6 +22,7 @@ repository deploys them; a maintainer has to.
   eraser, undo, clear (either of you can undo a clear for 60 seconds) and save as a picture.
 - **Pet**: an original blob mascot you raise together. Feed, water and pet it. It gets sad when neglected but **never
   dies and never leaves**. A daily bond fills only when you both cared for it that day, and you earn levels and outfits.
+  Missed a single day? **Mend day streak** in the Pet view brings the streak back, once a week, for either of you.
 
 ## Getting started
 
@@ -167,6 +168,7 @@ A new relay starts empty, so a self-hosted hearth cannot reuse a pairing made on
 - **Outfit choice is not synced.** The relay has no outfit field, so the pet outfit you pick is saved on your PC only;
   your partner sees their own choice. Outfits unlock by pet level and by days together.
 - **Pet "day" is a UTC day.** The daily bond resets at midnight UTC, which can be an odd hour of the day where you live.
+  In Germany a day runs from 01:00 to 01:00 (02:00 in summer).
 - **Board and Pet need a taller widget** than the default strip: resize it by hand (see above). The Board cannot draw on the strip.
 - **Board details.** The relay has no eraser, so the eraser paints in the paper colour and uses up strokes like any other
   drawing. The relay's palette is 16 colours and 8 brush sizes. Strokes not yet acknowledged when you close the widget
