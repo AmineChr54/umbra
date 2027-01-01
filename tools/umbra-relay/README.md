@@ -110,6 +110,8 @@ Rules for clients:
 | `unclear` | | `{ ok: true }`. Either side may restore the board within 60 s of the clear. | `nothing to restore`, `too late` |
 | `tap` | | `{ ok: true, together: bool }`; `together: true` when the other side tapped within the window before this tap | |
 | `care` | `action=feed\|water\|pet\|shower` | `{ ok: true, pet: {...} }` | `bad action`, `too soon` (plus `retryIn` seconds) |
+| `mend` | | `{ ok: true, streak, stickers, pet }`: a streak broken by exactly one missed day is back | `nothing to mend`, `mended lately` (plus `retryIn` seconds) |
+| `repair` | `was=<days>` and the header `Authorization: Bearer <STATS_TOKEN>` | `{ ok: true, streak, stickers, pet }` (maintainer only, see Pet) | `unauthorized`, `bad streak`, `no running streak`, `already that long` |
 | `set` | `names=A,B`, `since=YYYY-MM-DD`, `petName=...` (any combination, at least one) | `{ ok: true }` | `bad name`, `bad date`, `names needs two parts: a,b`, `nothing to set` |
 | `unpair` | | `{ ok: true, graceUntil: ms }` | |
 | `reinvite` | | `{ code, ttl: 600, rebinds: "a"\|"b" }` | |
@@ -168,6 +170,7 @@ open keep drawing what they already have; a fresh `sync` no longer contains the 
   "mood": "happy",                            // "happy" | "content" | "sad"   (there is no dead state)
   "level": 2, "xp": 7, "nextXp": 16,          // nextXp is null at the maximum level (50)
   "bond": { "day": "2026-06-01", "a": true, "b": false, "done": false, "streak": 3 },
+  "mend": { "n": 19, "until": 0 }, "mendFrom": 0,   // see "Mending a streak"; mend is null when there is nothing to mend
   "decayPerHour": { "food": 1.25, "water": 1.875, "love": 0.9375, "clean": 0.8 }, "min": 10 }
 ```
 
@@ -181,6 +184,13 @@ open keep drawing what they already have; a fresh `sync` no longer contains the 
 - `xp`: +1 for a care that was needed (the stat was under 90), +5 when the daily bond completes. `level = min(50, 1 + floor(sqrt(xp / 4)))`.
 - `bond`: per UTC day. `a` and `b` say who cared today (any action); `done` is true when both did. `streak` counts
   consecutive UTC days with `done`; it reads 0 once a day was missed.
+- **Mending a streak:** when exactly one UTC day was missed, `mend` (either side) brings the streak back, once per 7 days per
+  couple. The missed day is not counted. Before the next full day it simply continues; if the couple already started again right
+  after the missed day, both parts are joined, up to 3 days after it. `mend.n` is the streak it would give, `mend.until` when
+  the offer ends, `mendFrom` when the weekly limit allows the next one (0: now).
+- `repair?was=N` is for the maintainer: it puts N days in front of the running streak (a streak lost before `mend` existed).
+  From the PC with the paired widget: `node tools/umbra-relay/repair-streak.mjs 19`. It asks for the stats token, and a
+  second run changes nothing once the streak is that long.
 - The pet is "born" at the first Hearth call of a room.
 
 ### Pet world
@@ -360,7 +370,7 @@ Cloudflare rate-limiting rules so one client cannot burn the free quota:
 
 - `/pair?new=1`: for example 10 requests per minute per IP.
 - Write routes (`/hearth/stroke`, `undo`, `clear`, `unclear`, `tap`, `care`, `set`, `reinvite`, and the pet world's `buy`,
-  `gift`, `open`, `use`, `place`, `dress`, `play`, `claim`, `quests`): for example 120 requests
+  `gift`, `open`, `use`, `place`, `dress`, `play`, `claim`, `quests`, `mend`): for example 120 requests
   per minute per IP (a drawing client sends about one `stroke` call per second).
 - With the Worker on a **custom domain or route in your own zone**, create these in the dashboard under Security, WAF,
   Rate limiting rules, with an expression such as

@@ -9,6 +9,8 @@
 // `sync?since=R` can answer with only the sections (and strokes) newer than R, or with just { rev } when nothing is.
 // A stroke's id is the rev it was created at.
 
+import { same } from "./stats.js";
+
 export const GRACE_MS = 7 * 24 * 60 * 60 * 1000;   // a hearth `unpair` keeps the room this long, then deletes it
 export const CLEAR_UNDO_MS = 60 * 1000;             // `unclear` works this long after a `clear`
 export const SEEN_GRANULARITY_MS = 60 * 60 * 1000;  // idle syncs refresh the "last used" stamp at most this often
@@ -31,7 +33,7 @@ export const LIMITS = {
 
 /** Every /hearth/<route> the Worker serves. The widget keeps the same list (widgets/hearth/hearth-core.js, checked by a test). */
 export const HEARTH_ROUTES = new Set(["sync", "stroke", "undo", "clear", "unclear", "tap", "care", "set", "unpair", "reinvite",
-  "buy", "gift", "open", "use", "place", "dress", "play", "claim", "quests"]);
+  "buy", "gift", "open", "use", "place", "dress", "play", "claim", "quests", "mend"]);
 
 export const PET = {
   min: 10, max: 100, start: 70,                                 // a stat never goes below `min`: the pet is sad, never dead
@@ -160,7 +162,9 @@ const skey = (id) => "s:" + pad(id);
 const peerOf = (me) => (me === "a" ? "b" : "a");
 
 const utcDay = (t) => new Date(t).toISOString().slice(0, 10);
-const prevDay = (day) => utcDay(Date.parse(day + "T00:00:00Z") - 86400000);
+const addDays = (day, n) => utcDay(Date.parse(day + "T00:00:00Z") + n * 86400000);
+const prevDay = (day) => addDays(day, -1);
+const dayStart = (day) => Date.parse(day + "T00:00:00Z");
 
 /** Constant-time string compare, so a key cannot be guessed byte by byte from response timing. */
 export function safeEq(a, b) {
@@ -187,6 +191,29 @@ function petStats(p, now) {
   return out;
 }
 
+export const MEND = Object.freeze({
+  everyMs: 7 * 86400000,     // one mend a week per couple
+  days: 3,                   // how many days after the missed day a restarted streak can still be joined to the old one
+  min: 2,                    // a shorter streak is not worth a mend
+});
+
+/**
+ * The streak a mend would bring back now, { n, until, restarted }, or null. Exactly one UTC day may have been missed:
+ * either nobody has restarted the streak yet (the last full day is the day before yesterday), or the couple already
+ * began a new one right after the missed day and `lost` still holds the old one; then both are joined.
+ * The missed day itself is not counted. The weekly limit is checked by the route and by petView.
+ */
+function mendable(p, now) {
+  const day = utcDay(now);
+  if (p.lastDone && p.streak >= MEND.min && p.lastDone === addDays(day, -2)) return { n: p.streak, until: dayStart(addDays(day, 1)), restarted: false };
+  const lost = p.lost;
+  if (!lost || !(p.lastDone === day || p.lastDone === prevDay(day))) return null;
+  if (addDays(p.lastDone, 1 - p.streak) !== addDays(lost.last, 2)) return null;
+  const until = Math.min(dayStart(addDays(lost.last, 2 + MEND.days)), dayStart(addDays(p.lastDone, 2)));
+  return now < until ? { n: lost.n + p.streak, until, restarted: true } : null;
+}
+const mendFrom = (p) => (p.mendAt ? p.mendAt + MEND.everyMs : 0);
+
 /** The pet as clients see it. A pure function of the stored pet and the server clock. */
 export function petView(p, now) {
   const cur = petStats(p, now);
@@ -195,11 +222,13 @@ export function petView(p, now) {
   const day = utcDay(now);
   const b = p.bond.day === day ? p.bond : { a: false, b: false };
   const level = levelOf(p.xp);
+  const m = now >= mendFrom(p) ? mendable(p, now) : null;
   return {
     food, water, love, clean,
     mood: avg >= 65 ? "happy" : avg >= 35 ? "content" : "sad",   // there is no "dead"
     level, xp: p.xp, nextXp: level >= 50 ? null : 4 * level * level,
     bond: { day, a: b.a, b: b.b, done: b.a && b.b, streak: p.lastDone === day || p.lastDone === prevDay(day) ? p.streak : 0 },
+    mend: m ? { n: m.n, until: m.until } : null, mendFrom: mendFrom(p),   // a broken streak that `mend` would bring back
     decayPerHour: PET.rate, min: PET.min,                         // so a client can extrapolate between syncs
     // the world (see "Pet world" in the README)
     coins: p.coins || 0,
@@ -614,7 +643,11 @@ export async function handleHearth(s, route, q, env, now) {
       if (gainsXp) { xp += 1; addCoins(p, WORLD.careCoins); }
       let bonded = false;
       if (bond.a && bond.b && lastDone !== day) {
-        streak = lastDone === prevDay(day) ? streak + 1 : 1;
+        if (lastDone === prevDay(day)) streak += 1;
+        else {
+          p.lost = lastDone === addDays(day, -2) && streak >= MEND.min ? { n: streak, last: lastDone } : null;  // for `mend`
+          streak = 1;
+        }
         lastDone = day;
         xp += PET.bondXp;
         addCoins(p, WORLD.bondCoins);
@@ -632,6 +665,38 @@ export async function handleHearth(s, route, q, env, now) {
       if (p.born && utcDay(p.born).slice(5) === day.slice(5) && utcDay(p.born) < day) p.bdayDone = true;
       h.cd[cd] = now;
       const out = worldAnswer(h, now, me, { coins: (gainsXp ? WORLD.careCoins : 0) + (bonded ? WORLD.bondCoins : 0) });
+      await save();
+      return out;
+    }
+
+    case "mend": {
+      const p = h.pet;
+      const m = mendable(p, now);
+      if (!m) return { error: "nothing to mend" };
+      if (now < mendFrom(p)) return { error: "mended lately", retryIn: Math.ceil((mendFrom(p) - now) / 1000) };
+      p.streak = m.n;
+      if (!m.restarted) p.lastDone = prevDay(utcDay(now));            // the missed day is forgiven: today can carry on
+      p.lost = null;
+      p.mendAt = now;
+      logEvent(p, now, me, "mend", m.n);
+      const out = worldAnswer(h, now, me, { streak: m.n });
+      await save();
+      return out;
+    }
+
+    // Maintainer only (STATS_TOKEN): puts a streak of `was` days, lost before the relay remembered lost streaks, in front
+    // of the running one. Not in HEARTH_ROUTES: no widget calls it (see repair-streak.mjs).
+    case "repair": {
+      const token = /^Bearer (.+)$/.exec(q.get("auth") || "")?.[1];
+      if (!same(token, env && env.STATS_TOKEN)) return { error: "unauthorized" };
+      const p = h.pet, was = Number(q.get("was")), day = utcDay(now);
+      if (!/^\d{1,4}$/.test(q.get("was") || "") || was < 1) return { error: "bad streak" };
+      if (p.lastDone !== day && p.lastDone !== prevDay(day)) return { error: "no running streak" };
+      if (p.streak >= was) return { error: "already that long", streak: p.streak };   // running it twice must not add twice
+      p.streak += was;
+      p.lost = null;
+      logEvent(p, now, me, "mend", p.streak);
+      const out = worldAnswer(h, now, me, { streak: p.streak });
       await save();
       return out;
     }

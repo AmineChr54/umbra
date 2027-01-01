@@ -10,7 +10,7 @@
 //   GET /unpair?room=R&me=a|b&key=K     -> { ok }                                (peer sees paired:false)
 //
 // Hearth (see README.md for every parameter and response):
-//   GET /hearth/sync|stroke|undo|clear|unclear|tap|care|set|unpair|reinvite|buy|gift|open|use|place|dress|play|claim|quests?room=R&me=a|b&key=K&...
+//   GET /hearth/sync|stroke|undo|clear|unclear|tap|care|set|unpair|reinvite|buy|gift|open|use|place|dress|play|claim|quests|mend?room=R&me=a|b&key=K&...
 //
 // Stats (see stats.js): anonymous install counts from the app and page views from the website, no ids of any kind.
 //   GET /stats/install?w=ID   GET /stats/view?p=PATH&r=HOST   GET /stats/installs   GET /stats/summary (Bearer token)
@@ -103,7 +103,8 @@ export default {
       // Never a non-2xx here: whatever goes wrong is a JSON { error }.
       try {
         const name = u.pathname.slice("/hearth/".length);
-        if (!HEARTH_ROUTES.has(name)) return json({ error: "not found" });
+        const repair = name === "repair"; // maintainer only, checked against STATS_TOKEN in hearth.js
+        if (!repair && !HEARTH_ROUTES.has(name)) return json({ error: "not found" });
         if (req.method !== "GET" && req.method !== "HEAD") return json({ error: "GET only" });
         if (req.url.length > MAX_HEARTH_URL) return json({ error: "too long" });
         const id = q.get("room") || "", me = q.get("me");
@@ -115,7 +116,10 @@ export default {
           await call(room("c:" + code), "hold", { room: id, kb: nk, side: r.side });
           return json({ code, ttl: CODE_TTL_MS / 1000, rebinds: r.side });
         }
-        return json(await call(room("r:" + id), "hearth/" + name, q));
+        const params = new URLSearchParams(q);
+        params.delete("auth");                                        // the token only ever comes from the header
+        if (repair) params.set("auth", req.headers.get("authorization") || "");
+        return json(await call(room("r:" + id), "hearth/" + name, params));
       } catch {
         return json({ error: "server error" });
       }

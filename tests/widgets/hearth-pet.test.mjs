@@ -383,3 +383,17 @@ test("the shell loads the pet files in order and hands the pet element to Hearth
   assert.ok(html.indexOf('href="pet.css"') > html.indexOf('href="hearth.css"'));
   assert.match(shell, /HearthPet\.attach\(pet, client\)/);
 });
+
+test("mend: offered from the relay's answer, worked out after a day rollover, never by an old relay", () => {
+  const D = (d, h = 12) => Date.UTC(2026, 11, d, h);
+  const raw = (o) => P.parsePet(Object.assign({ food: 50, water: 50, love: 50, clean: 50, level: 1, xp: 0, nextXp: 4, mendFrom: 0, mend: null,
+    bond: { day: "2026-12-10", a: true, b: true, done: true, streak: 9 } }, o));
+  const offer = (pet, at) => P.current({ pet, asOf: D(10), trusted: true }, at).mend;
+  assert.deepEqual([offer(raw(), D(10)), offer(raw(), D(11)), offer(raw(), D(12)), offer(raw(), D(13))], [0, 0, 9, 0]);
+  const open = raw({ bond: { day: "2026-12-10", a: true, b: false, done: false, streak: 9 } });
+  assert.deepEqual([offer(open, D(10)), offer(open, D(11)), offer(open, D(12))], [0, 9, 0]);
+  const given = raw({ bond: { day: "2026-12-10", a: true, b: true, done: true, streak: 1 }, mend: { n: 20, until: D(12, 0) } });
+  assert.deepEqual([offer(given, D(10)), offer(given, D(12))], [20, 0]);
+  assert.equal(offer(raw({ mendFrom: D(14) }), D(12)), 0, "the weekly limit");
+  assert.equal(offer(raw({ mendFrom: undefined }), D(12)), 0, "a relay without mending");
+});

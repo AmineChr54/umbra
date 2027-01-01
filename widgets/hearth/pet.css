@@ -87,6 +87,8 @@ html[data-stale] .pt { opacity: 0.72; transition: opacity var(--hm-t); }
   font-size: 0.87rem; font-weight: 800; line-height: 1.35;
 }
 .pt-streak[hidden] { display: none; }
+.pt-mend { position: absolute; z-index: 2; left: 6px; bottom: 6px; padding: 0 10px; font-size: 0.9rem; }
+.pt-mend[hidden] { display: none; }
 .pt-outfit { position: absolute; z-index: 2; right: 6px; bottom: 6px; padding: 0 10px; font-size: 0.9rem; }
 
 /* ---------- care buttons: each one is also the meter of its need ---------- */
@@ -197,7 +199,7 @@ html[data-stale] .pt { opacity: 0.72; transition: opacity var(--hm-t); }
 @container card (max-height: 170px) {
   .pt { flex-direction: row; align-items: stretch; gap: 8px; }
   .pt-stage { flex: 0 0 auto; width: auto; aspect-ratio: 1; min-height: 0; }
-  .pt-name, .pt-lv, .pt-safe, .pt-outfit, .pt-foot, .pt-streak { display: none; }
+  .pt-name, .pt-lv, .pt-safe, .pt-outfit, .pt-foot, .pt-streak, .pt-mend { display: none; }
   /* a bubble takes the place of the buttons while it is shown */
   .pt-bubble { left: 72px; right: 0; top: 0; bottom: 0; display: grid; place-items: center; font-size: 0.87rem; padding: 0 8px; }
   .pt-bubble::after { display: none; }

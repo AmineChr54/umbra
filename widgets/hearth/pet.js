@@ -355,6 +355,7 @@
       `<div class="pt-name"><b data-pname></b><button class="pt-icon" data-act="rename" data-no-drag aria-label="Rename" title="Rename">&#9998;</button></div>` +
       `<span class="pt-lv num" data-lv></span>` +
       `<span class="pt-streak num" data-streak hidden></span>` +
+      `<button class="btn pt-mend num" data-act="mend" data-no-drag hidden></button>` +
       `<button class="btn pt-outfit" data-act="outfits" data-no-drag>Outfit</button>` +
       `<span class="pt-coins" data-coins hidden></span>` +
       `<button class="pt-giftchip" data-act="open-gift" data-no-drag hidden></button>` +
@@ -416,7 +417,11 @@
     put(E.safe, "hidden", !(cur && cur.bucket === "sad"));
     const streak = cur ? cur.bond.streak : 0;
     put(E.streak, "text", streak > 0 ? `${streak} day streak` : "");
-    put(E.streak, "hidden", !(streak > 0));
+    const mend = cur ? cur.mend : 0;
+    put(E.mend, "hidden", !mend);
+    put(E.mend, "text", mend ? `Mend ${mend} day streak` : "");
+    put(E.mend, "title", "One day was missed. Bring your streak back (once a week).");
+    put(E.streak, "hidden", !(streak > 0) || !!mend);
     put(E.streak, "title", "Days in a row that both of you cared for the blob");
     put(E.outfitBtn, "hidden", !cur);
 
@@ -490,6 +495,12 @@
   const ACTS = {
     care(el) { care(el.dataset.action); },
     rename() { openSheet("name", false); },
+    mend() {
+      return worldCall("mend", {}, (r) => {
+        react("pet");
+        showBubble({ id: "mended", text: `Streak mended: ${r.streak} days!`, ms: 6000 }, false);
+      });
+    },
     outfits() { openSheet("outfits", false); },
     "sheet-close"() { if (S.ui.sheet === "name" && S.ui.hatch) S.ui.later = true; closeSheet(); },
     outfit(el) {
@@ -689,7 +700,7 @@
     el.querySelectorAll(".pt-cb").forEach((btn) => { care[btn.dataset.action] = { btn, label: btn.querySelector("[data-label]"), val: btn.querySelector("[data-val]"), fill: btn.querySelector("[data-fill]") }; });
     S.els = {
       scene: q("[data-scene]"), pname: q("[data-pname]"), rename: q(".pt-icon"), lv: q("[data-lv]"), bubble: q("[data-bubble]"),
-      safe: q("[data-safe]"), outfitBtn: q(".pt-outfit"), streak: q("[data-streak]"), care, xplv: q("[data-xplv]"), xpfill: q("[data-xpfill]"), xptext: q("[data-xptext]"),
+      safe: q("[data-safe]"), outfitBtn: q(".pt-outfit"), streak: q("[data-streak]"), mend: q(".pt-mend"), care, xplv: q("[data-xplv]"), xpfill: q("[data-xpfill]"), xptext: q("[data-xptext]"),
       bond: q("[data-bond]"), sheet: q("[data-sheet]"), coins: q("[data-coins]"), giftchip: q(".pt-giftchip"), careRow: q("[data-care]"),
       worldBtns: [...el.querySelectorAll("[data-world]")], qdot: q("[data-qdot]"),
     };

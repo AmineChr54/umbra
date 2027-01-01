@@ -21,7 +21,7 @@
 
   const HOST = "umbra-buddy-relay.umbra-server.workers.dev";
   const HEARTH_ROUTES = Object.freeze(["sync", "stroke", "undo", "clear", "unclear", "tap", "care", "set", "unpair", "reinvite",
-    "buy", "gift", "open", "use", "place", "dress", "play", "claim", "quests"]);
+    "buy", "gift", "open", "use", "place", "dress", "play", "claim", "quests", "mend"]);
   const MAX_URL = 6000; // the relay answers { error: "too long" } above this
   const CODE_TTL_MS = 10 * 60 * 1000;
   /** umbra.store keys (per copy). `pair` is the only place the key lives. */
